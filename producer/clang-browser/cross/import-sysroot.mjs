@@ -145,6 +145,7 @@ export async function planNativeSysroot({ root = '/', compiler = 'g++', run = ex
 	assert(glibcVersion, 'Invalid glibc source version');
 
 	const files = new Map();
+	const directories = new Set();
 	const licenseFiles = new Set();
 	let totalBytes = 0;
 	async function add(filename, { license = false, allowDirectory = false, noticeDirectories = [] } = {}) {
@@ -170,6 +171,8 @@ export async function planNativeSysroot({ root = '/', compiler = 'g++', run = ex
 		const stat = await fs.stat(resolved);
 		if (stat.isDirectory() && allowDirectory) {
 			assert(!(await fs.lstat(input)).isSymbolicLink(), `Directory symlinks are unsupported: ${filename}`);
+			assert(directories.size < MAX_FILES, 'Too many GNU sysroot directories');
+			directories.add(filename.slice(1));
 			return;
 		}
 		assert(stat.isFile(), `Input is not a regular file: ${filename}`);
@@ -208,12 +211,19 @@ export async function planNativeSysroot({ root = '/', compiler = 'g++', run = ex
 		...['crtbeginT.o', 'crtend.o', 'libstdc++.a', 'libgcc.a', 'libgcc_eh.a'].map((name) => `usr/lib/gcc/${TARGET}/${gccVersion}/${name}`)];
 	for (const filename of required) assert(files.has(filename), `Required GNU development file is missing: ${filename}`);
 	assert(files.has(`usr/include/c++/${gccVersion}/bits/stdc++.h`) || files.has(`usr/include/x86_64-linux-gnu/c++/${gccVersion}/bits/stdc++.h`), 'GNU bits/stdc++.h is missing');
+	// Only leaf directories without selected files need explicit archive entries.
+	const parents = new Set();
+	for (const name of [...files.keys(), ...directories]) {
+		for (let parent = path.posix.dirname(name); parent !== '.' && !parents.has(parent); parent = path.posix.dirname(parent)) parents.add(parent);
+	}
+	const emptyDirectories = [...directories].filter(name => !parents.has(name)).sort();
 	const sortedFiles = [...files.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 	const provenance = {
 		schemaVersion: 1, target: TARGET, gccVersion, compilerVersion, glibcVersion, distribution,
 		source: { kind: 'debian-packages', packages,
 			evidence: 'Installed package identities and selected-file SHA-256 digests. Original binary/source archives were not fetched or verified.' },
 		licenseFiles: [...licenseFiles].sort(),
+		emptyDirectories,
 		files: sortedFiles.map(({ path: name, bytes, sha256 }) => ({ path: name, bytes, sha256 }))
 	};
 	return { provenance, totalBytes, files: sortedFiles, sourceRoot: root };
@@ -273,6 +283,11 @@ export async function importNativeSysroot({ output, provenance: provenanceFile, 
 		await fs.mkdir(path.dirname(destination), { recursive: true });
 		assert(inside(canonicalOutput, await fs.realpath(path.dirname(destination))), `Output symlink escapes sysroot: ${file.path}`);
 		await fs.writeFile(destination, bytes, { flag: 'wx', mode: 0o644 });
+	}
+	for (const name of plan.provenance.emptyDirectories ?? []) {
+		const destination = await destinationPath(path.join(canonicalOutput, name));
+		assert(inside(canonicalOutput, destination), `Directory escapes sysroot: ${name}`);
+		await fs.mkdir(destination, { recursive: true });
 	}
 	await fs.writeFile(canonicalProvenance, `${JSON.stringify(plan.provenance, null, 2)}\n`, { flag: 'wx', mode: 0o644 });
 	return { output: canonicalOutput, provenance: canonicalProvenance, files: plan.files.length, bytes: plan.totalBytes };

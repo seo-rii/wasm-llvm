@@ -264,7 +264,7 @@ test('GNU archive lookup requires a first-member symbol index with valid member 
 	}
 });
 
-test('GNU fat LTO archive members retain native code while slim members require a plugin', async (t) => {
+test('runtime archives and startup objects require a native fallback for GNU LTO', async (t) => {
 	const directory = await temporary(t);
 	const compiler = 'x86_64-linux-gnu-gcc';
 	if (spawnSync(compiler, ['--version']).error?.code === 'ENOENT') {
@@ -273,16 +273,24 @@ test('GNU fat LTO archive members retain native code while slim members require 
 	}
 	const fixture = gnuFixture();
 	const runtime = fixture.files.find((file) => file.path.endsWith('/libgcc.a'));
+	const crt = fixture.files.find((file) => file.path.endsWith('/crt1.o'));
 	const object = path.join(directory, 'member.o');
 	// Include the metadata prefix in ordinary data to exercise the non-LTO case.
 	const input = 'const char *sample(void) { return ".gnu.lto_.lto.123"; }';
 	for (const flags of [[], ['-flto', '-ffat-lto-objects'], ['-flto', '-fno-fat-lto-objects']]) {
 		const result = spawnSync(compiler, [...flags, '-x', 'c', '-c', '-', '-o', object], { input, encoding: 'utf8' });
 		assert.equal(result.status, 0, result.stderr);
-		runtime.bytes = archive(await fs.readFile(object));
+		const bytes = await fs.readFile(object);
+		runtime.bytes = archive(bytes);
 		if (flags.includes('-fno-fat-lto-objects')) {
 			assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /libgcc.*slim GNU LTO/);
-		} else validateGnuSysroot(fixture.files, fixture.provenance);
+			runtime.bytes = archive();
+			crt.bytes = bytes;
+			assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /crt1\.o.*slim GNU LTO/);
+		} else {
+			crt.bytes = bytes;
+			validateGnuSysroot(fixture.files, fixture.provenance);
+		}
 	}
 });
 
@@ -301,13 +309,13 @@ test('GNU libm GROUP scripts resolve only present x86 static archives', () => {
 	fixture.files.push(gccArchive);
 	// The earlier -L directory supplies the exact-filename lookup.
 	assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /libm-real.*x86-64/);
-	for (const reference of ['=/absent.a', '$SYSROOT/absent.a', '-l:absent.a']) {
+	for (const reference of ['=/absent.a', '$SYSROOT/absent.a', '-l:absent.a', '-l:../outside.a']) {
 		library.bytes = Buffer.from(`GROUP (${reference})`);
 		assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /missing/);
 	}
 	library.bytes = Buffer.from('INPUT(-l:libm.a)');
 	assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /Recursive/);
-	for (const reference of ['../../../../outside.a', '=/../outside.a', '$SYSROOT/../outside.a', '-l:../outside.a']) {
+	for (const reference of ['../../../../outside.a', '=/../outside.a', '$SYSROOT/../outside.a', '-l:../../../../../../outside.a']) {
 		library.bytes = Buffer.from(`INPUT(${reference})`);
 		assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /Unsafe/);
 	}
@@ -353,6 +361,38 @@ test('GNU linker scripts validate groups and search inputs in target linker orde
 	for (const invalid of ['-lmissing', '"missing.o"', '-l:../libhelper.a']) {
 		assert.throws(() => validate(`INPUT(${invalid})`), /missing|Unsafe/);
 	}
+});
+
+test('script lookup walks each directory and validates input contents under any filename', () => {
+	const { files, provenance } = gnuFixture();
+	const system = 'usr/lib/x86_64-linux-gnu';
+	const script = files.find(file => file.path === `${system}/libm.a`);
+	files.push({ path: `${system}/archive`, bytes: archive() },
+		{ path: `${system}/libaudit.a.1`, bytes: archive() },
+		{ path: `${system}/audit.lo`, bytes: elf() });
+	function validate(input, options) {
+		script.bytes = Buffer.from(`INPUT(${input})`);
+		return validateGnuSysroot(files, provenance, options);
+	}
+	for (const name of ['archive', 'libaudit.a.1', 'audit.lo', '../x86_64-linux-gnu/archive', '-l:./archive', '-l:../x86_64-linux-gnu/archive',
+		'/usr/lib/x86_64-linux-gnu/../x86_64-linux-gnu/archive', '$SYSROOT/usr/lib/./x86_64-linux-gnu/archive']) validate(name);
+	for (const name of ['missing/../archive', 'audit.lo/../archive', 'audit.lo/.', 'archive/', '-l:missing/../archive', '-l:audit.lo/../archive']) {
+		assert.throws(() => validate(name), /missing/, name);
+	}
+	validate('empty/../archive', { emptyDirectories: [`${system}/empty`] });
+	assert.throws(() => validate('empty/../archive'), /missing/);
+	files.push({ path: `${system}/foreign.lo`, bytes: elf(1, 183) });
+	assert.throws(() => validate('foreign.lo'), /foreign.lo.*x86-64/);
+});
+
+test('semicolon in a GROUP input list follows the selected linker', () => {
+	const { files, provenance } = gnuFixture();
+	const script = files.find(file => file.path.endsWith('/libm.a'));
+	script.bytes = Buffer.from('GROUP(libc.a ; );');
+	validateGnuSysroot(files, provenance, { linker: 'gnu' });
+	assert.throws(() => validateGnuSysroot(files, provenance), /missing ;/);
+	files.push({ path: 'usr/lib/x86_64-linux-gnu/;', bytes: elf() });
+	validateGnuSysroot(files, provenance);
 });
 
 test('installed-package provenance binds every normalized file byte', () => {
@@ -412,6 +452,8 @@ test('native package is deterministic, preserves actual target files and stays u
 	const root = await temporary(t);
 	const compiler = path.join(root, 'compiler'); const sysroot = path.join(root, 'sysroot');
 	const fixture = gnuFixture(); await writeFiles(sysroot, fixture.files);
+	await fs.mkdir(path.join(sysroot, 'usr/include/vendor/search/empty'), { recursive: true });
+	await fs.mkdir(path.join(compiler, 'resource-include/empty'), { recursive: true });
 	const profileBytes = await fs.readFile(path.join(producer, 'cross/profile.json'));
 	const toolHostProfile = JSON.parse(await fs.readFile(path.join(producer, 'tool-host/profile.json')));
 	const resources = ['immintrin.h', 'avxintrin.h', 'avx2intrin.h', 'xmmintrin.h', 'emmintrin.h'].map((name) => ({ path: `resource-include/${name}`, bytes: Buffer.from('resource fixture') }));
@@ -436,6 +478,9 @@ test('native package is deterministic, preserves actual target files and stays u
 	const tar = await fs.readFile(path.join(output, manifest.assets.sysroot.path));
 	const entries = readTarEntries(tar);
 	assert.equal(manifest.fileCount, [...entries.values()].filter((entry) => !entry.directory).length);
+	assert(entries.get('usr/include/vendor/search/empty')?.directory);
+	assert(entries.get('usr/include/vendor/search')?.directory);
+	assert(entries.get('lib/clang/22/include/empty')?.directory);
 	assert(entries.has('lib/clang/22/include/immintrin.h'));
 	assert(entries.has('usr/include/c++/14/ext/pb_ds/detail/rb_tree_map_/rb_tree_.hpp'));
 	assert(![...entries.keys()].some((name) => name.includes('wasm32')));

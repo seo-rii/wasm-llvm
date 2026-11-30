@@ -38,7 +38,7 @@ export async function readSysroot(root) {
 	}
 	await walk(''); return result;
 }
-export function deterministicTar(files) {
+export function deterministicTar(files, emptyDirectories = []) {
 	const chunks = [];
 	const sortedFiles = [...files].sort((a,b)=>ordered(a.path,b.path));
 	const directories = new Set(), seenFiles = new Set();
@@ -48,6 +48,10 @@ export function deterministicTar(files) {
 		seenFiles.add(name);
 		for (let parent = path.posix.dirname(name); parent !== '.'; parent = path.posix.dirname(parent)) directories.add(parent);
 	}
+	for (const directory of emptyDirectories) {
+		for (let name = safePath(directory); name !== '.'; name = path.posix.dirname(name)) directories.add(name);
+	}
+	for (const name of directories) if (seenFiles.has(name)) throw new Error(`Sysroot file is also a directory: ${name}`);
 	const sortedDirectories = [...directories].sort((a,b)=>a.split('/').length-b.split('/').length || ordered(a,b));
 	for (const entry of [
 		...sortedDirectories.map(name=>({ name, bytes:Buffer.alloc(0), directory:true })),
