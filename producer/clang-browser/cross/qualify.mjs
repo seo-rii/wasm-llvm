@@ -139,6 +139,12 @@ export async function qualifyCross(bundleArgument, outputArgument) {
 	assert.equal(manifest.compilerPath, '/bin/clang');
 	assert.equal(manifest.linkerPath, '/bin/ld.lld');
 	assert.equal(manifest.gccToolchain, '/sysroot/usr');
+	const gccVersion = manifest.gnu?.gccVersion;
+	assert(typeof gccVersion === 'string' && /^\d+(?:\.\d+){0,2}$/.test(gccVersion), 'Invalid GNU installation version');
+	const gccInstallation = `${manifest.gccToolchain}/lib/gcc/x86_64-linux-gnu/${gccVersion}`;
+	if (manifest.gccInstallation !== undefined) {
+		assert.equal(manifest.gccInstallation, gccInstallation, 'GNU installation differs from its version');
+	}
 	assert(/^\/sysroot\/lib\/clang\/\d+$/.test(manifest.resourceDir));
 	const bytes = {};
 	for (const name of ['clang', 'lld', 'sysroot']) {
@@ -176,7 +182,7 @@ export async function qualifyCross(bundleArgument, outputArgument) {
 			''
 		].join('\n'),
 		'main.c': '#include <stdio.h>\n#include <math.h>\n_Static_assert(sizeof(long)==8,"LP64");\nint main(void){ double value; if(scanf("%lf", &value)!=1) return 2; printf("%.6f\\n", sin(value)); return 0; }\n',
-		'ps.cpp': '#include <bits/stdc++.h>\n#include <ext/pb_ds/assoc_container.hpp>\n#include <ext/pb_ds/tree_policy.hpp>\nusing namespace __gnu_pbds;\nstatic_assert(sizeof(void*)==8 && __LDBL_MANT_DIG__==64);\nint main(){ tree<int,null_type,std::less<int>,rb_tree_tag,tree_order_statistics_node_update> s; s.insert(42); try { throw 7; } catch(int n){ std::cout << *s.find_by_order(0)+n; } }\n',
+		'ps.cpp': '#include <bits/stdc++.h>\nstatic_assert(_GLIBCXX_RELEASE == ' + gccVersion.split('.')[0] + ', "unexpected GNU C++ installation");\n#include <ext/pb_ds/assoc_container.hpp>\n#include <ext/pb_ds/tree_policy.hpp>\nusing namespace __gnu_pbds;\nstatic_assert(sizeof(void*)==8 && __LDBL_MANT_DIG__==64);\nint main(){ tree<int,null_type,std::less<int>,rb_tree_tag,tree_order_statistics_node_update> s; s.insert(42); try { throw 7; } catch(int n){ std::cout << *s.find_by_order(0)+n; } }\n',
 		'avx.cpp': '#include <immintrin.h>\n__attribute__((noinline,used)) __m256i sum(__m256i a,__m256i b){ return _mm256_add_epi32(a,b); }\nint main(){return 0;}\n',
 		'broken.cpp': 'int main( {\n'
 	};
@@ -197,7 +203,7 @@ export async function qualifyCross(bundleArgument, outputArgument) {
 		assert(success ? code === 0 : code !== 0, `${label}: unexpected exit ${code}: ${result.stderr}`);
 		return result;
 	}
-	const common = ['--target=' + manifest.target, '--sysroot=/sysroot', '--gcc-toolchain=/sysroot/usr',
+	const common = ['--target=' + manifest.target, '--sysroot=/sysroot', '--gcc-install-dir=' + gccInstallation,
 		'-resource-dir=' + manifest.resourceDir, '-fuse-ld=lld', '--ld-path=/bin/ld.lld', '--rtlib=libgcc', '--unwindlib=libgcc', '-static', '-fno-pie'];
 	let passed = false;
 	try {

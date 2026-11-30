@@ -41,7 +41,7 @@ function gnuFixture() {
 		'usr/include/x86_64-linux-gnu/c++/14/bits/c++config.h', 'usr/include/x86_64-linux-gnu/c++/14/bits/stdc++.h',
 		'usr/share/doc/libstdc++/copyright'
 	].map((name) => ({ path: name, bytes: Buffer.from('synthetic packaging fixture; not a production GNU header\n') }));
-	for (const name of [`${gcc}/crtbeginT.o`, `${gcc}/crtend.o`, 'usr/lib/x86_64-linux-gnu/crt1.o',
+	for (const name of [`${gcc}/crtbegin.o`, `${gcc}/crtbeginT.o`, `${gcc}/crtend.o`, 'usr/lib/x86_64-linux-gnu/crt1.o',
 		'usr/lib/x86_64-linux-gnu/crti.o', 'usr/lib/x86_64-linux-gnu/crtn.o']) files.push({ path: name, bytes: elf() });
 	for (const name of [`${gcc}/libstdc++.a`, `${gcc}/libgcc.a`, `${gcc}/libgcc_eh.a`,
 		'usr/lib/x86_64-linux-gnu/libc.a', 'usr/lib/x86_64-linux-gnu/libm.a']) files.push({ path: name, bytes: archive() });
@@ -219,6 +219,27 @@ test('GNU sysroot validation rejects WASI runtime objects, compatibility shims a
 	assert.throws(() => validateGnuSysroot(withFile('usr/lib/gcc/x86_64-linux-gnu/14/libstdc++.a', archive(elf(1, 183))), fixture.provenance), /x86-64/);
 	assert.throws(() => validateGnuSysroot(withFile('usr/include/c++/14/ext/pb_ds/assoc_container.hpp', Buffer.from('WASM_CLANG_EXT_PB_DS')), fixture.provenance), /compatibility shim/);
 	assert.throws(() => validateGnuSysroot(fixture.files.filter((file) => !file.path.endsWith('rb_tree_.hpp')), fixture.provenance), /missing/);
+});
+
+test('Clang validates the GCC runtime and ABI headers in its selected 64 multilib', () => {
+	const { files, provenance } = gnuFixture();
+	const gcc = 'usr/lib/gcc/x86_64-linux-gnu/14';
+	const abi = 'usr/include/x86_64-linux-gnu/c++/14';
+	const multilib = files.map((file) => ({
+		...file, path: file.path.replace(`${gcc}/`, `${gcc}/64/`).replace(`${abi}/`, `${abi}/64/`)
+	}));
+	const validate = (tree) => validateGnuSysroot(tree, provenance, { clangDriver: true });
+	assert.equal(validate(multilib).gccInstallation, `/sysroot/${gcc}`);
+	const marker = `${gcc}/64/crtbegin.o`;
+	assert.throws(() => validateGnuSysroot(files, provenance, { clangDriver: true, emptyDirectories: [marker] }), /regular file.*64\/crtbegin\.o/);
+	assert.throws(() => validate([...files, { path: `${marker}/nested`, bytes: Buffer.from('x') }]), /regular file.*64\/crtbegin\.o/);
+	const both = [...files, ...multilib.filter((file) => file.path.startsWith(`${gcc}/64/`) || file.path.startsWith(`${abi}/64/`))];
+	for (const required of [`${gcc}/64/crtbeginT.o`, `${gcc}/64/crtend.o`, `${gcc}/64/libgcc.a`,
+		`${gcc}/64/libgcc_eh.a`, `${gcc}/64/libstdc++.a`, `${abi}/64/bits/c++config.h`]) {
+		const incomplete = both.filter((file) => file.path !== required);
+		assert.throws(() => validate(incomplete), (error) => error.message.includes(required));
+		validateGnuSysroot(incomplete, provenance, { linker: 'gnu' });
+	}
 });
 
 test('validates optional runtime archives in the x86-64 library search paths', () => {
@@ -486,6 +507,20 @@ test('native package is deterministic, preserves actual target files and stays u
 	assert(![...entries.keys()].some((name) => name.includes('wasm32')));
 	const second = await packageCross({ compiler, sysroot, provenance, output: path.join(root, 'bundle2') });
 	assert.equal(second.manifestSha256, result.manifestSha256);
+	await t.test('Clang requires crtbegin.o in the declared GCC installation', async () => {
+		const marker = 'usr/lib/gcc/x86_64-linux-gnu/14/crtbegin.o';
+		assert(entries.has(marker));
+		const other = path.join(sysroot, 'usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o');
+		await fs.mkdir(path.dirname(other), { recursive: true });
+		await fs.rename(path.join(sysroot, marker), other);
+		await fs.mkdir(path.join(sysroot, marker));
+		const missing = path.join(root, 'missing-marker');
+		await assert.rejects(packageCross({ compiler, sysroot, provenance, output: missing }),
+			/Clang.*--gcc-install-dir.*usr\/lib\/gcc\/x86_64-linux-gnu\/14\/crtbegin\.o/);
+		await assert.rejects(fs.stat(missing), { code: 'ENOENT' });
+		await fs.rmdir(path.join(sysroot, marker));
+		await fs.rename(other, path.join(sysroot, marker));
+	});
 	// Packaging tests use an ABI-only stub. It must never pass real codegen qualification.
 	const qualification = path.join(root, 'qualification');
 	await assert.rejects(qualifyCross(output, qualification), /x86-64/);
@@ -494,6 +529,10 @@ test('native package is deterministic, preserves actual target files and stays u
 	assert.equal(evidence.manifestSha256, result.manifestSha256);
 	assert.equal(evidence.commands[0].label, 'targets');
 	await assert.rejects(qualifyCross(output, path.join(output, 'nested-check')), /must not overlap/);
+	await fs.writeFile(path.join(output, 'cross-toolchain.v1.json'), JSON.stringify({
+		...manifest, gccInstallation: '/sysroot/usr/lib/gcc/x86_64-linux-gnu/99'
+	}));
+	await assert.rejects(qualifyCross(output, path.join(root, 'wrong-gcc')), /GNU installation differs/);
 	await assert.rejects(packageCross({ compiler, sysroot, provenance, output }), /EEXIST/);
 	await fs.appendFile(path.join(compiler, 'resource-include/immintrin.h'), 'changed');
 	await assert.rejects(packageCross({ compiler, sysroot, provenance, output: path.join(root, 'rejected') }), /Resource headers changed/);

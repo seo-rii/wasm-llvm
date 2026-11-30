@@ -131,7 +131,7 @@ export function validateProvenance(value) {
 	return value;
 }
 
-export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDirectories = [] } = {}) {
+export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDirectories = [], clangDriver = false } = {}) {
 	validateProvenance(provenance);
 	const entries = new Map(files.map((file) => [relativePath(file.path), file.bytes]));
 	assert.equal(entries.size, files.length, 'Duplicate sysroot file');
@@ -145,14 +145,33 @@ export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDir
 				'Sysroot differs from imported directory inventory');
 		}
 	}
+	const directories = new Set(['.']);
+	function addDirectory(name) {
+		while (!directories.has(name)) {
+			directories.add(name);
+			name = path.posix.dirname(name);
+		}
+	}
+	for (const name of entries.keys()) addDirectory(path.posix.dirname(name));
+	for (const name of emptyDirectories) addDirectory(relativePath(name));
+
 	const required = (name) => {
 		const bytes = entries.get(name);
 		assert(bytes?.length, `GNU sysroot is missing ${name}`);
 		return bytes;
 	};
-	const gcc = `usr/lib/gcc/x86_64-linux-gnu/${provenance.gccVersion}`;
+	const gccInstallation = `usr/lib/gcc/x86_64-linux-gnu/${provenance.gccVersion}`;
+	// Clang's x86-64 driver prefers the explicit 64 multilib when its marker exists.
+	const multilibMarker = `${gccInstallation}/64/crtbegin.o`;
+	const multilib = clangDriver && entries.has(multilibMarker) ? '/64' : '';
+	const gcc = gccInstallation + multilib;
+	if (clangDriver) {
+		assert(!directories.has(multilibMarker), `Clang --gcc-install-dir requires a regular file at /sysroot/${multilibMarker}`);
+		assert(entries.has(`${gcc}/crtbegin.o`),
+			`Clang --gcc-install-dir requires /sysroot/${gccInstallation}/crtbegin.o or 64/crtbegin.o in that installation`);
+	}
 	const cpp = `usr/include/c++/${provenance.gccVersion}`;
-	const cppTarget = `usr/include/x86_64-linux-gnu/c++/${provenance.gccVersion}`;
+	const cppTarget = `usr/include/x86_64-linux-gnu/c++/${provenance.gccVersion}${multilib}`;
 	for (const name of ['usr/include/stdio.h', 'usr/include/stdlib.h', 'usr/include/features.h',
 		`${cpp}/vector`, `${cpp}/ext/pb_ds/assoc_container.hpp`, `${cpp}/ext/pb_ds/detail/rb_tree_map_/rb_tree_.hpp`,
 		`${cpp}/ext/pb_ds/detail/tree_policy/order_statistics_imp.hpp`, `${cppTarget}/bits/c++config.h`, ...provenance.licenseFiles]) required(name);
@@ -167,15 +186,6 @@ export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDir
 	}
 	const checked = new Set();
 	const libraryDirectories = [gcc, 'usr/lib/x86_64-linux-gnu', 'lib/x86_64-linux-gnu'];
-	const directories = new Set(['.']);
-	function addDirectory(name) {
-		while (!directories.has(name)) {
-			directories.add(name);
-			name = path.posix.dirname(name);
-		}
-	}
-	for (const name of entries.keys()) addDirectory(path.posix.dirname(name));
-	for (const name of emptyDirectories) addDirectory(relativePath(name));
 
 	function lookup(directory, filename) {
 		let current = directory;
@@ -250,7 +260,7 @@ export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDir
 		`${gcc}/libsupc++.a`, 'usr/lib/x86_64-linux-gnu/libresolv.a', 'lib/x86_64-linux-gnu/libresolv.a']) {
 		if (entries.has(name)) checkLibrary(name, new Set(), true);
 	}
-	return { gccInstallation: `/sysroot/${gcc}`, fileCount: files.length };
+	return { gccInstallation: `/sysroot/${gccInstallation}`, fileCount: files.length };
 }
 
 export async function packageCross({ compiler, sysroot, provenance: provenanceFile, output }) {
@@ -285,7 +295,7 @@ export async function packageCross({ compiler, sysroot, provenance: provenanceFi
 	const gnu = validateProvenance(JSON.parse(provenanceBytes));
 	const emptyDirectories = [];
 	const files = await readNativeTree(sysroot, emptyDirectories);
-	const layout = validateGnuSysroot(files, gnu, { emptyDirectories });
+	const layout = validateGnuSysroot(files, gnu, { emptyDirectories, clangDriver: true });
 	const resourceVersion = receipt.cross.resourceVersion;
 	assert(/^\d+$/.test(resourceVersion), 'Invalid Clang resource version');
 	const resourceDirectories = [];

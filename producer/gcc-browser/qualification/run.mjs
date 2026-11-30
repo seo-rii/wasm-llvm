@@ -12,16 +12,32 @@ import { loadBundle, sha256 } from './compile.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
+async function runNativeBinary(binary, bytes, options) {
+	const run = spawnSync(path.resolve(binary), [], options);
+	if (run.error?.code !== 'EACCES') return run;
+
+	// Evidence may live on a noexec mount. Retry the same bytes from a private directory.
+	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-native-qualification-'));
+	try {
+		const executable = path.join(directory, 'program');
+		await fs.writeFile(executable, bytes, { flag: 'wx', mode: 0o700 });
+		return spawnSync(executable, [], options);
+	} finally {
+		await fs.rm(directory, { recursive: true, force: true });
+	}
+}
+
 // Execute only the baseline fixtures, in a separate native Linux subprocess.
 // Neither this runner nor the browser gate emulates or instantiates x86 ELF.
 export async function executeNative(artifactPath, test, outputDirectory) {
 	assert.equal(process.platform, 'linux', 'Native execution qualification requires Linux');
 	assert.equal(process.arch, 'x64', 'Native execution qualification requires x86-64');
 	assert.equal(test.request.cpu, 'x86-64', 'Only baseline fixtures may run on the qualification machine');
-	assertStaticExecutable(await fs.readFile(artifactPath));
+	const bytes = await fs.readFile(artifactPath);
+	assertStaticExecutable(bytes);
 	await fs.chmod(artifactPath, 0o700);
 	const started = performance.now();
-	const run = spawnSync(artifactPath, [], { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
+	const run = await runNativeBinary(artifactPath, bytes, { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
 		cwd: outputDirectory, env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
 	const evidence = { platform: process.platform, architecture: process.arch, kernel: os.release(),
 		milliseconds: performance.now() - started, status: run.status, signal: run.signal,
@@ -48,13 +64,14 @@ async function compareNativeCompiler(test, sourcePath, outputDirectory, compiler
 	const compilation = spawnSync(compiler, args, { encoding: 'utf8', timeout: 120_000, maxBuffer: 1024 * 1024 });
 	assert.ifError(compilation.error);
 	assert.equal(compilation.status, 0, `Native compiler comparison failed: ${compilation.stderr}`);
-	const execution = spawnSync(binary, [], { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
+	const referenceBytes = await fs.readFile(binary);
+	const execution = await runNativeBinary(binary, referenceBytes, { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
 		env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
 	assert.ifError(execution.error);
 	assert.equal(execution.status, 0, `Native reference exited ${execution.status}`);
 	assert.equal(execution.stdout, test.stdout, `Native reference differs for ${test.id}`);
 	return { available: true, compared: true, compiler, version: actualVersion, sameVersion: true,
-		args, compileAndRunMilliseconds: performance.now() - started, bytes: (await fs.stat(binary)).size,
+		args, compileAndRunMilliseconds: performance.now() - started, bytes: referenceBytes.length,
 		stdout: execution.stdout, stderr: compilation.stderr, executionStatus: execution.status,
 		comparison: 'The native compiler and Wasm compiler binaries produced the same expected stdout.' };
 }
