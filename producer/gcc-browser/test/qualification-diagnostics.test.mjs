@@ -88,7 +88,7 @@ test('native qualification runs a private copy with the artifact directory as cw
 	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-native-output-'));
 	t.after(() => fs.rm(output, { recursive: true, force: true }));
 	const artifact = path.join(output, 'stored.elf');
-	const build = spawnSync('cc', ['-static', '-no-pie', '-x', 'c', '-', '-o', artifact], {
+	const build = spawnSync(process.env.CC_FOR_BUILD ?? 'gcc', ['-static', '-no-pie', '-x', 'c', '-', '-o', artifact], {
 		input: '#include <sys/stat.h>\nint main(void) { struct stat run, stored; return stat("/proc/self/exe", &run) || stat("stored.elf", &stored) || (run.st_dev == stored.st_dev && run.st_ino == stored.st_ino); }',
 		encoding: 'utf8'
 	});
