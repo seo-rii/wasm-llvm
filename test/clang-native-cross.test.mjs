@@ -309,13 +309,13 @@ test('GNU libm GROUP scripts resolve only present x86 static archives', () => {
 	fixture.files.push(gccArchive);
 	// The earlier -L directory supplies the exact-filename lookup.
 	assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /libm-real.*x86-64/);
-	for (const reference of ['=/absent.a', '$SYSROOT/absent.a', '-l:absent.a']) {
+	for (const reference of ['=/absent.a', '$SYSROOT/absent.a', '-l:absent.a', '-l:../outside.a']) {
 		library.bytes = Buffer.from(`GROUP (${reference})`);
 		assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /missing/);
 	}
 	library.bytes = Buffer.from('INPUT(-l:libm.a)');
 	assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /Recursive/);
-	for (const reference of ['../../../../outside.a', '=/../outside.a', '$SYSROOT/../outside.a', '-l:../outside.a']) {
+	for (const reference of ['../../../../outside.a', '=/../outside.a', '$SYSROOT/../outside.a', '-l:../../../../../../outside.a']) {
 		library.bytes = Buffer.from(`INPUT(${reference})`);
 		assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /Unsafe/);
 	}
@@ -374,9 +374,9 @@ test('script lookup walks each directory and validates input contents under any 
 		script.bytes = Buffer.from(`INPUT(${input})`);
 		return validateGnuSysroot(files, provenance, options);
 	}
-	for (const name of ['archive', 'libaudit.a.1', 'audit.lo', '../x86_64-linux-gnu/archive',
+	for (const name of ['archive', 'libaudit.a.1', 'audit.lo', '../x86_64-linux-gnu/archive', '-l:./archive', '-l:../x86_64-linux-gnu/archive',
 		'/usr/lib/x86_64-linux-gnu/../x86_64-linux-gnu/archive', '$SYSROOT/usr/lib/./x86_64-linux-gnu/archive']) validate(name);
-	for (const name of ['missing/../archive', 'audit.lo/../archive', 'audit.lo/.', 'archive/']) {
+	for (const name of ['missing/../archive', 'audit.lo/../archive', 'audit.lo/.', 'archive/', '-l:missing/../archive', '-l:audit.lo/../archive']) {
 		assert.throws(() => validate(name), /missing/, name);
 	}
 	validate('empty/../archive', { emptyDirectories: [`${system}/empty`] });

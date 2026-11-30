@@ -198,7 +198,8 @@ export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDir
 		let search = libraryDirectories;
 		let filename;
 		if (library) {
-			filename = name.startsWith('-l:') ? relativePath(name.slice(3)) : `lib${relativePath(name.slice(2))}.a`;
+			filename = name.startsWith('-l:') ? name.slice(3) : `lib${relativePath(name.slice(2))}.a`;
+			assert(filename && !filename.startsWith('/'), `Expected a relative library search name: ${name}`);
 		} else {
 			const target = name.replace(/^(?:=|\$SYSROOT)(?=\/)/, '');
 			filename = target;
