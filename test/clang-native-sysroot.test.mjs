@@ -101,6 +101,19 @@ test('imports selected empty include directories and verifies them during packag
 	assert.throws(() => validateGnuSysroot(files, receipt), /directory inventory/);
 });
 
+test('a fresh receipt binds an empty directory list and older file-only receipts remain usable', async (t) => {
+	const f = await fixture(t);
+	await importNativeSysroot(f);
+	const receipt = JSON.parse(await fs.readFile(f.provenance, 'utf8'));
+	assert.deepEqual(receipt.emptyDirectories, []);
+	await fs.mkdir(path.join(f.output, 'usr/include/search'));
+	const emptyDirectories = [];
+	const files = await readNativeTree(f.output, emptyDirectories);
+	assert.throws(() => validateGnuSysroot(files, receipt, { emptyDirectories }), /directory inventory/);
+	delete receipt.emptyDirectories;
+	validateGnuSysroot(files, receipt, { emptyDirectories });
+});
+
 test('imports only package-owned native files, flattens safe links, and records actual file hashes and notices', async (t) => {
 	const f = await fixture(t);
 	const alias = '/usr/include/stdint-alias.h';

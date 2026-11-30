@@ -223,7 +223,7 @@ export async function planNativeSysroot({ root = '/', compiler = 'g++', run = ex
 		source: { kind: 'debian-packages', packages,
 			evidence: 'Installed package identities and selected-file SHA-256 digests. Original binary/source archives were not fetched or verified.' },
 		licenseFiles: [...licenseFiles].sort(),
-		...(emptyDirectories.length ? { emptyDirectories } : {}),
+		emptyDirectories,
 		files: sortedFiles.map(({ path: name, bytes, sha256 }) => ({ path: name, bytes, sha256 }))
 	};
 	return { provenance, totalBytes, files: sortedFiles, sourceRoot: root };
