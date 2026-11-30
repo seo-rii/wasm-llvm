@@ -221,6 +221,27 @@ test('GNU sysroot validation rejects WASI runtime objects, compatibility shims a
 	assert.throws(() => validateGnuSysroot(fixture.files.filter((file) => !file.path.endsWith('rb_tree_.hpp')), fixture.provenance), /missing/);
 });
 
+test('Clang validates the GCC runtime and ABI headers in its selected 64 multilib', () => {
+	const { files, provenance } = gnuFixture();
+	const gcc = 'usr/lib/gcc/x86_64-linux-gnu/14';
+	const abi = 'usr/include/x86_64-linux-gnu/c++/14';
+	const multilib = files.map((file) => ({
+		...file, path: file.path.replace(`${gcc}/`, `${gcc}/64/`).replace(`${abi}/`, `${abi}/64/`)
+	}));
+	const validate = (tree) => validateGnuSysroot(tree, provenance, { clangDriver: true });
+	assert.equal(validate(multilib).gccInstallation, `/sysroot/${gcc}`);
+	const marker = `${gcc}/64/crtbegin.o`;
+	assert.throws(() => validateGnuSysroot(files, provenance, { clangDriver: true, emptyDirectories: [marker] }), /regular file.*64\/crtbegin\.o/);
+	assert.throws(() => validate([...files, { path: `${marker}/nested`, bytes: Buffer.from('x') }]), /regular file.*64\/crtbegin\.o/);
+	const both = [...files, ...multilib.filter((file) => file.path.startsWith(`${gcc}/64/`) || file.path.startsWith(`${abi}/64/`))];
+	for (const required of [`${gcc}/64/crtbeginT.o`, `${gcc}/64/crtend.o`, `${gcc}/64/libgcc.a`,
+		`${gcc}/64/libgcc_eh.a`, `${gcc}/64/libstdc++.a`, `${abi}/64/bits/c++config.h`]) {
+		const incomplete = both.filter((file) => file.path !== required);
+		assert.throws(() => validate(incomplete), (error) => error.message.includes(required));
+		validateGnuSysroot(incomplete, provenance, { linker: 'gnu' });
+	}
+});
+
 test('validates optional runtime archives in the x86-64 library search paths', () => {
 	const fixture = gnuFixture();
 	for (const name of ['usr/lib/gcc/x86_64-linux-gnu/14/libatomic.a', 'usr/lib/gcc/x86_64-linux-gnu/14/libstdc++exp.a',
@@ -492,10 +513,12 @@ test('native package is deterministic, preserves actual target files and stays u
 		const other = path.join(sysroot, 'usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o');
 		await fs.mkdir(path.dirname(other), { recursive: true });
 		await fs.rename(path.join(sysroot, marker), other);
+		await fs.mkdir(path.join(sysroot, marker));
 		const missing = path.join(root, 'missing-marker');
 		await assert.rejects(packageCross({ compiler, sysroot, provenance, output: missing }),
 			/Clang.*--gcc-install-dir.*usr\/lib\/gcc\/x86_64-linux-gnu\/14\/crtbegin\.o/);
 		await assert.rejects(fs.stat(missing), { code: 'ENOENT' });
+		await fs.rmdir(path.join(sysroot, marker));
 		await fs.rename(other, path.join(sysroot, marker));
 	});
 	// Packaging tests use an ABI-only stub. It must never pass real codegen qualification.
