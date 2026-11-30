@@ -449,6 +449,10 @@ test('native package is deterministic, preserves actual target files and stays u
 	assert.equal(evidence.manifestSha256, result.manifestSha256);
 	assert.equal(evidence.commands[0].label, 'targets');
 	await assert.rejects(qualifyCross(output, path.join(output, 'nested-check')), /must not overlap/);
+	await fs.writeFile(path.join(output, 'cross-toolchain.v1.json'), JSON.stringify({
+		...manifest, gccInstallation: '/sysroot/usr/lib/gcc/x86_64-linux-gnu/99'
+	}));
+	await assert.rejects(qualifyCross(output, path.join(root, 'wrong-gcc')), /GNU installation differs/);
 	await assert.rejects(packageCross({ compiler, sysroot, provenance, output }), /EEXIST/);
 	await fs.appendFile(path.join(compiler, 'resource-include/immintrin.h'), 'changed');
 	await assert.rejects(packageCross({ compiler, sysroot, provenance, output: path.join(root, 'rejected') }), /Resource headers changed/);

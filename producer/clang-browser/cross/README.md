@@ -147,7 +147,7 @@ the filesystem with the child linker. The C++ command includes `--driver-mode=g+
 
 ```text
 /bin/clang --driver-mode=g++ --target=x86_64-unknown-linux-gnu
-  --sysroot=/sysroot --gcc-toolchain=/sysroot/usr
+  --sysroot=/sysroot --gcc-install-dir=<manifest.gccInstallation>
   -resource-dir=/sysroot/lib/clang/22 -fuse-ld=lld --ld-path=/bin/ld.lld
   -stdlib=libstdc++ --rtlib=libgcc --unwindlib=libgcc
   -static -fno-pie -march=x86-64-v3 -std=gnu++20 -O2 main.cpp -o main.elf
