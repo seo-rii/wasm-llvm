@@ -355,6 +355,38 @@ test('GNU linker scripts validate groups and search inputs in target linker orde
 	}
 });
 
+test('script lookup walks each directory and validates input contents under any filename', () => {
+	const { files, provenance } = gnuFixture();
+	const system = 'usr/lib/x86_64-linux-gnu';
+	const script = files.find(file => file.path === `${system}/libm.a`);
+	files.push({ path: `${system}/archive`, bytes: archive() },
+		{ path: `${system}/libaudit.a.1`, bytes: archive() },
+		{ path: `${system}/audit.lo`, bytes: elf() });
+	function validate(input, options) {
+		script.bytes = Buffer.from(`INPUT(${input})`);
+		return validateGnuSysroot(files, provenance, options);
+	}
+	for (const name of ['archive', 'libaudit.a.1', 'audit.lo', '../x86_64-linux-gnu/archive',
+		'/usr/lib/x86_64-linux-gnu/../x86_64-linux-gnu/archive', '$SYSROOT/usr/lib/./x86_64-linux-gnu/archive']) validate(name);
+	for (const name of ['missing/../archive', 'audit.lo/../archive', 'audit.lo/.', 'archive/']) {
+		assert.throws(() => validate(name), /missing/, name);
+	}
+	validate('empty/../archive', { emptyDirectories: [`${system}/empty`] });
+	assert.throws(() => validate('empty/../archive'), /missing/);
+	files.push({ path: `${system}/foreign.lo`, bytes: elf(1, 183) });
+	assert.throws(() => validate('foreign.lo'), /foreign.lo.*x86-64/);
+});
+
+test('semicolon in a GROUP input list follows the selected linker', () => {
+	const { files, provenance } = gnuFixture();
+	const script = files.find(file => file.path.endsWith('/libm.a'));
+	script.bytes = Buffer.from('GROUP(libc.a ; );');
+	validateGnuSysroot(files, provenance, { linker: 'gnu' });
+	assert.throws(() => validateGnuSysroot(files, provenance), /missing ;/);
+	files.push({ path: 'usr/lib/x86_64-linux-gnu/;', bytes: elf() });
+	validateGnuSysroot(files, provenance);
+});
+
 test('installed-package provenance binds every normalized file byte', () => {
 	const fixture = gnuFixture();
 	delete fixture.provenance.sources;

@@ -67,7 +67,7 @@ export async function packageGcc({ compiler, sysroot, provenance, output }) {
   // upstream version must agree with the actual Wasm compiler, not just the ABI.
   assert.equal(gnu.compilerVersion, profile.gccVersion, 'GNU target libraries must match the compiler version');
   const files = await readNativeTree(sysroot);
-  const layout = validateGnuSysroot(files, gnu);
+  const layout = validateGnuSysroot(files, gnu, { linker: 'gnu' });
   // The compiler's upstream limits.h/stdint.h wrappers delegate to this target
   // libc. Header generation deliberately never copies the build host's headers.
   for (const name of ['usr/include/limits.h', 'usr/include/stdint.h', 'usr/include/stdc-predef.h']) {

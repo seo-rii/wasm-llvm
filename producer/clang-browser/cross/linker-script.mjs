@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // Read the GNU ld commands used by static sysroot libraries. Keep quotes on
 // tokens until deciding whether an input denotes a filename or a -l option.
-export function libraryScriptInputs(bytes, label) {
+export function libraryScriptInputs(bytes, label, linker = 'gnu') {
 	const source = bytes.toString('utf8');
 	assert(!source.includes('\0'), `${label}: expected a static archive or GNU linker script`);
 	const lexer = /\s+|\/\*[\s\S]*?(?:\*\/|$)|#[^\n]*|"[^"\0]*"|[(),;]|[^\s(),;"#][^\s();"]*/gy;
@@ -47,7 +47,9 @@ export function libraryScriptInputs(bytes, label) {
 			const token = next();
 			const level = needsInput.length - 1;
 			assert(token !== null, `${label}: unterminated ${command}`);
-			if (token === ';') continue;
+			// Inside an input list GNU ld treats a semicolon as punctuation.
+			// LLD looks it up as a filename, just like a quoted semicolon.
+			if (token === ';' && linker === 'gnu') continue;
 			if (token === ',' || token === ')') {
 				assert(!needsInput[level], `${label}: expected a library input`);
 				if (token === ')') needsInput.pop();
@@ -61,7 +63,7 @@ export function libraryScriptInputs(bytes, label) {
 			} else {
 				const name = unquote(token);
 				const library = token.startsWith('-l');
-				assert(library || /\.(?:a|o)$/.test(name), `${label}: unsupported linker-script input ${token}`);
+				assert(name && token !== '(', `${label}: unsupported linker-script input ${token}`);
 				references.push({ name, library });
 			}
 		}

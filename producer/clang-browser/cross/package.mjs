@@ -126,7 +126,7 @@ export function validateProvenance(value) {
 	return value;
 }
 
-export function validateGnuSysroot(files, provenance) {
+export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDirectories = [] } = {}) {
 	validateProvenance(provenance);
 	const entries = new Map(files.map((file) => [relativePath(file.path), file.bytes]));
 	assert.equal(entries.size, files.length, 'Duplicate sysroot file');
@@ -157,20 +157,46 @@ export function validateGnuSysroot(files, provenance) {
 	}
 	const checked = new Set();
 	const libraryDirectories = [gcc, 'usr/lib/x86_64-linux-gnu', 'lib/x86_64-linux-gnu'];
+	const directories = new Set(['.']);
+	function addDirectory(name) {
+		while (!directories.has(name)) {
+			directories.add(name);
+			name = path.posix.dirname(name);
+		}
+	}
+	for (const name of entries.keys()) addDirectory(path.posix.dirname(name));
+	for (const name of emptyDirectories) addDirectory(relativePath(name));
+
+	function lookup(directory, filename) {
+		let current = directory;
+		for (const component of filename.split('/')) {
+			// Look up every directory before consuming . or .., including the
+			// final parent of a trailing slash. Lexical normalization loses this.
+			if (!directories.has(current)) return;
+			if (!component || component === '.') continue;
+			if (component === '..') {
+				assert(current !== '.', `Unsafe bundle path: ${filename}`);
+				current = path.posix.dirname(current);
+			} else {
+				relativePath(component);
+				current = current === '.' ? component : `${current}/${component}`;
+			}
+		}
+		if (entries.has(current)) return current;
+	}
 	function resolveInput(script, { name, library }) {
-		let directories = libraryDirectories;
+		let search = libraryDirectories;
 		let filename;
 		if (library) {
 			filename = name.startsWith('-l:') ? relativePath(name.slice(3)) : `lib${relativePath(name.slice(2))}.a`;
 		} else {
 			const target = name.replace(/^(?:=|\$SYSROOT)(?=\/)/, '');
-			if (target.startsWith('/')) return relativePath(target.slice(1));
 			filename = target;
-			directories = [path.posix.dirname(script), ...libraryDirectories];
+			search = target.startsWith('/') ? ['.'] : [path.posix.dirname(script), ...libraryDirectories];
 		}
-		for (const directory of directories) {
-			const candidate = relativePath(path.posix.join(directory, filename));
-			if (entries.has(candidate)) return candidate;
+		for (const directory of search) {
+			const candidate = lookup(directory, filename);
+			if (candidate !== undefined) return candidate;
 		}
 		assert.fail(`${script}: GNU sysroot is missing ${name} in the target library paths`);
 	}
@@ -193,7 +219,7 @@ export function validateGnuSysroot(files, provenance) {
 			});
 		} else {
 			const ancestors = new Set([...active, name]);
-			for (const input of libraryScriptInputs(bytes, name)) {
+			for (const input of libraryScriptInputs(bytes, name, linker)) {
 				checkLibrary(resolveInput(name, input), ancestors, allowEmpty);
 			}
 		}
