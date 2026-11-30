@@ -82,19 +82,48 @@ test('synthetic ordinary compiler failure remains a normal result without a stal
 	assert.deepEqual(await fs.readdir(output), ['result.json']);
 });
 
-test('native qualification runs a private copy with the artifact directory as cwd', {
+test('native qualification preserves the evidence cwd and stdin across mount options', {
 	skip: process.platform !== 'linux' || process.arch !== 'x64'
 }, async t => {
 	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-native-output-'));
 	t.after(() => fs.rm(output, { recursive: true, force: true }));
 	const artifact = path.join(output, 'stored.elf');
 	const build = spawnSync(process.env.CC_FOR_BUILD ?? 'gcc', ['-static', '-no-pie', '-x', 'c', '-', '-o', artifact], {
-		input: '#include <sys/stat.h>\nint main(void) { struct stat run, stored; return stat("/proc/self/exe", &run) || stat("stored.elf", &stored) || (run.st_dev == stored.st_dev && run.st_ino == stored.st_ino); }',
+		input: '#include <stdio.h>\nint main(void) { char buf[16]; return !fopen("stored.elf", "rb") || !fgets(buf, sizeof buf, stdin) || fputs(buf, stdout) == EOF; }',
 		encoding: 'utf8'
 	});
 	assert.ifError(build.error);
 	assert.equal(build.status, 0, build.stderr);
-	const result = await executeNative(artifact, { id: 'private-copy', request: { cpu: 'x86-64' }, stdin: '', stdout: '' }, output);
-	assert.equal(result.status, 0);
-	assert.equal(JSON.parse(await fs.readFile(path.join(output, 'native-execution.json'), 'utf8')).status, 0);
+	const fixture = { id: 'native-path', request: { cpu: 'x86-64' }, stdin: 'fixture\n', stdout: 'fixture\n' };
+
+	const probe = spawnSync(artifact, [], { cwd: output, input: fixture.stdin });
+	if (probe.error?.code === 'EACCES') return t.skip('Test requires an executable temporary directory');
+	assert.ifError(probe.error);
+	assert.equal(probe.status, 0);
+	await t.test('executable evidence works with an unusable temporary directory', async t => {
+		t.mock.method(os, 'tmpdir', () => path.join(output, 'missing'));
+		const result = await executeNative(artifact, fixture, output);
+		assert.equal(result.status, 0);
+	});
+
+	await t.test('noexec evidence runs from an executable temporary directory', async t => {
+		for (const parent of new Set([process.env.XDG_RUNTIME_DIR, '/dev/shm'].filter(Boolean))) {
+			let directory;
+			try {
+				directory = await fs.mkdtemp(path.join(parent, 'gcc-noexec-output-'));
+			} catch (error) {
+				if (['EACCES', 'ENOENT', 'EROFS'].includes(error.code)) continue;
+				throw error;
+			}
+			t.after(() => fs.rm(directory, { recursive: true, force: true }));
+			const stored = path.join(directory, 'stored.elf');
+			await fs.copyFile(artifact, stored);
+			if (spawnSync(stored, [], { cwd: directory, input: fixture.stdin }).error?.code !== 'EACCES') continue;
+			const result = await executeNative(stored, fixture, directory);
+			assert.equal(result.status, 0);
+			assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'native-execution.json'), 'utf8')).status, 0);
+			return;
+		}
+		t.skip('No writable noexec runtime directory');
+	});
 });

@@ -12,9 +12,11 @@ import { loadBundle, sha256 } from './compile.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// Evidence directories may live on a noexec mount. Use a private executable
-// copy while keeping the artifact and all diagnostic files in the chosen output.
-async function runNativeCopy(bytes, options) {
+async function runNativeBinary(binary, bytes, options) {
+	const run = spawnSync(path.resolve(binary), [], options);
+	if (run.error?.code !== 'EACCES') return run;
+
+	// Evidence may live on a noexec mount. Retry the same bytes from a private directory.
 	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-native-qualification-'));
 	try {
 		const executable = path.join(directory, 'program');
@@ -35,7 +37,7 @@ export async function executeNative(artifactPath, test, outputDirectory) {
 	assertStaticExecutable(bytes);
 	await fs.chmod(artifactPath, 0o700);
 	const started = performance.now();
-	const run = await runNativeCopy(bytes, { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
+	const run = await runNativeBinary(artifactPath, bytes, { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
 		cwd: outputDirectory, env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
 	const evidence = { platform: process.platform, architecture: process.arch, kernel: os.release(),
 		milliseconds: performance.now() - started, status: run.status, signal: run.signal,
@@ -63,7 +65,7 @@ async function compareNativeCompiler(test, sourcePath, outputDirectory, compiler
 	assert.ifError(compilation.error);
 	assert.equal(compilation.status, 0, `Native compiler comparison failed: ${compilation.stderr}`);
 	const referenceBytes = await fs.readFile(binary);
-	const execution = await runNativeCopy(referenceBytes, { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
+	const execution = await runNativeBinary(binary, referenceBytes, { input: test.stdin, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024,
 		env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' } });
 	assert.ifError(execution.error);
 	assert.equal(execution.status, 0, `Native reference exited ${execution.status}`);
