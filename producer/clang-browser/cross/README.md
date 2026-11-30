@@ -72,7 +72,10 @@ The packager requires the real GNU `bits/stdc++.h` and PBDS implementation, x86-
 objects, `libstdc++.a`, `libgcc.a`, `libgcc_eh.a`, `libc.a` and `libm.a`. It checks the GNU symbol index and x86-64
 members of each nonempty archive. For static GNU linker scripts it reads `INPUT`, `GROUP`,
 nested `AS_NEEDED` and the x86-64 `OUTPUT_FORMAT`. Plain filenames are looked up beside
-the script and then in the target library directories. Both `-lname` and `-l:filename`
+the script and then in the target library directories. Lookup checks intermediate
+directories before resolving `..`. The referenced file's contents determine whether
+it is an archive, a relocatable object or another linker script. Within input lists,
+GNU ld treats an unquoted semicolon as punctuation while LLD looks it up as a filename. Both `-lname` and `-l:filename`
 use the target library search order. The packager also verifies the entire file
 inventory and rejects the existing WASI compatibility shims. Clang's own resource
 headers are added from the matching compiler build, rather than the native GCC install.

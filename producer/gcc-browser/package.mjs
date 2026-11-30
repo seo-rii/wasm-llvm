@@ -66,15 +66,17 @@ export async function packageGcc({ compiler, sysroot, provenance, output }) {
   // Patched distro releases are recorded in source.packages. Their compiler's
   // upstream version must agree with the actual Wasm compiler, not just the ABI.
   assert.equal(gnu.compilerVersion, profile.gccVersion, 'GNU target libraries must match the compiler version');
-  const files = await readNativeTree(sysroot);
-  const layout = validateGnuSysroot(files, gnu);
+  const emptyDirectories = [];
+  const files = await readNativeTree(sysroot, emptyDirectories);
+  const layout = validateGnuSysroot(files, gnu, { linker: 'gnu', emptyDirectories });
   // The compiler's upstream limits.h/stdint.h wrappers delegate to this target
   // libc. Header generation deliberately never copies the build host's headers.
   for (const name of ['usr/include/limits.h', 'usr/include/stdint.h', 'usr/include/stdc-predef.h']) {
     assert(files.some(file => file.path === name && file.bytes.length), `GNU sysroot is missing ${name}`);
   }
   const resourceDir = `${layout.gccInstallation}/include`;
-  const resources = await readNativeTree(path.join(compiler, 'resource-include'));
+  const resourceDirectories = [];
+  const resources = await readNativeTree(path.join(compiler, 'resource-include'), resourceDirectories);
   for (const name of ['stddef.h', 'stdarg.h', 'limits.h', 'syslimits.h', 'stdint.h', 'immintrin.h', 'avxintrin.h', 'avx2intrin.h', 'fmaintrin.h']) {
     assert(resources.some(file => file.path === name && file.bytes.length), `GCC internal headers lack ${name}`);
   }
@@ -100,7 +102,7 @@ export async function packageGcc({ compiler, sysroot, provenance, output }) {
   }
   const notices = await readNativeTree(path.join(compiler, 'licenses'));
   assert(notices.length > 0, 'Compiler host dependency notices are required');
-  const tar = deterministicTar(files);
+  const tar = deterministicTar(files, [...emptyDirectories, ...resourceDirectories.map(name => `${resourceDir.slice('/sysroot/'.length)}/${name}`)]);
   assets.sysroot = { path: 'sysroot.tar', ...identity(tar) };
   payloads.push({ path: assets.sysroot.path, bytes: tar });
   const inventory = files.map(file => ({ path: file.path, ...identity(file.bytes) }));

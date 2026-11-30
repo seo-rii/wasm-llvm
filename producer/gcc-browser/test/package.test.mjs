@@ -73,6 +73,7 @@ async function fixture(t) {
 
 test('synthetic ABI packaging preserves GNU provenance and stays unverified', async t => {
   const input = await fixture(t);
+  await fs.mkdir(path.join(input.sysroot, 'usr/include/vendor/search'), { recursive: true });
   const result = await packageGcc(input);
   const bytes = await fs.readFile(path.join(input.output, 'gcc-toolchain.v1.json'));
   const manifest = JSON.parse(bytes);
@@ -93,6 +94,7 @@ test('synthetic ABI packaging preserves GNU provenance and stays unverified', as
   }
   assert((await fs.readFile(path.join(input.output, 'gnu-provenance.json'))).equals(await fs.readFile(input.provenance)));
   const tar = readTarEntries(await fs.readFile(path.join(input.output, 'sysroot.tar')));
+  assert(tar.get('usr/include/vendor/search')?.directory);
   assert(tar.has('usr/lib/gcc/x86_64-linux-gnu/16/include/immintrin.h'));
   assert(![...tar.keys()].some(name => name.endsWith('.wasm') || name.endsWith('.mjs')));
   await assert.rejects(packageGcc(input), /EEXIST/);

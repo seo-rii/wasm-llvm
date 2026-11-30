@@ -32,7 +32,7 @@ export function relativePath(name) {
 
 // Flatten only links whose real destination is inside this particular input tree.
 // Absolute distro links must be normalized into that tree by its curator first.
-export async function readNativeTree(directory) {
+export async function readNativeTree(directory, emptyDirectories = []) {
 	const root = await fs.realpath(directory);
 	assert((await fs.stat(root)).isDirectory(), 'Input must be a directory');
 	const files = [];
@@ -44,13 +44,18 @@ export async function readNativeTree(directory) {
 		if (stat.isDirectory()) {
 			assert(!ancestors.has(resolved), `Sysroot directory link cycle: ${relative}`);
 			const next = new Set([...ancestors, resolved]);
-			for (const name of (await fs.readdir(resolved)).sort()) {
+			const children = (await fs.readdir(resolved)).sort();
+			if (relative && children.length === 0) {
+				assert(files.length + emptyDirectories.length < 50000, 'Sysroot exceeds entry budget');
+				emptyDirectories.push(relative);
+			}
+			for (const name of children) {
 				await visit(relativePath(relative ? `${relative}/${name}` : name), next);
 			}
 			return;
 		}
 		assert(stat.isFile(), `Non-regular sysroot input: ${relative}`);
-		assert(files.length < 50000 && stat.size <= MAX_BYTES - total, 'Sysroot exceeds the 512 MiB / 50000 file budget');
+		assert(files.length + emptyDirectories.length < 50000 && stat.size <= MAX_BYTES - total, 'Sysroot exceeds the 512 MiB / 50000 file budget');
 		const bytes = await fs.readFile(resolved);
 		assert(bytes.length === stat.size && bytes.length <= MAX_BYTES - total, `Sysroot changed while reading: ${relative}`);
 		total += bytes.length;
@@ -126,7 +131,7 @@ export function validateProvenance(value) {
 	return value;
 }
 
-export function validateGnuSysroot(files, provenance) {
+export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDirectories = [] } = {}) {
 	validateProvenance(provenance);
 	const entries = new Map(files.map((file) => [relativePath(file.path), file.bytes]));
 	assert.equal(entries.size, files.length, 'Duplicate sysroot file');
@@ -134,6 +139,11 @@ export function validateGnuSysroot(files, provenance) {
 		const actual = files.map((file) => ({ path: file.path, ...identity(file.bytes) })).sort((a, b) => a.path.localeCompare(b.path, 'en'));
 		const expected = provenance.files.map(({ path: name, bytes, sha256 }) => ({ path: name, bytes, sha256 })).sort((a, b) => a.path.localeCompare(b.path, 'en'));
 		assert.deepEqual(actual, expected, 'Sysroot differs from imported package file inventory');
+		if (provenance.emptyDirectories !== undefined) {
+			assert(Array.isArray(provenance.emptyDirectories), 'Invalid GNU empty directory inventory');
+			assert.deepEqual([...emptyDirectories].sort(), provenance.emptyDirectories.map(relativePath).sort(),
+				'Sysroot differs from imported directory inventory');
+		}
 	}
 	const required = (name) => {
 		const bytes = entries.get(name);
@@ -157,20 +167,47 @@ export function validateGnuSysroot(files, provenance) {
 	}
 	const checked = new Set();
 	const libraryDirectories = [gcc, 'usr/lib/x86_64-linux-gnu', 'lib/x86_64-linux-gnu'];
+	const directories = new Set(['.']);
+	function addDirectory(name) {
+		while (!directories.has(name)) {
+			directories.add(name);
+			name = path.posix.dirname(name);
+		}
+	}
+	for (const name of entries.keys()) addDirectory(path.posix.dirname(name));
+	for (const name of emptyDirectories) addDirectory(relativePath(name));
+
+	function lookup(directory, filename) {
+		let current = directory;
+		for (const component of filename.split('/')) {
+			// Look up every directory before consuming . or .., including the
+			// final parent of a trailing slash. Lexical normalization loses this.
+			if (!directories.has(current)) return;
+			if (!component || component === '.') continue;
+			if (component === '..') {
+				assert(current !== '.', `Unsafe bundle path: ${filename}`);
+				current = path.posix.dirname(current);
+			} else {
+				relativePath(component);
+				current = current === '.' ? component : `${current}/${component}`;
+			}
+		}
+		if (entries.has(current)) return current;
+	}
 	function resolveInput(script, { name, library }) {
-		let directories = libraryDirectories;
+		let search = libraryDirectories;
 		let filename;
 		if (library) {
-			filename = name.startsWith('-l:') ? relativePath(name.slice(3)) : `lib${relativePath(name.slice(2))}.a`;
+			filename = name.startsWith('-l:') ? name.slice(3) : `lib${relativePath(name.slice(2))}.a`;
+			assert(filename && !filename.startsWith('/'), `Expected a relative library search name: ${name}`);
 		} else {
 			const target = name.replace(/^(?:=|\$SYSROOT)(?=\/)/, '');
-			if (target.startsWith('/')) return relativePath(target.slice(1));
 			filename = target;
-			directories = [path.posix.dirname(script), ...libraryDirectories];
+			search = target.startsWith('/') ? ['.'] : [path.posix.dirname(script), ...libraryDirectories];
 		}
-		for (const directory of directories) {
-			const candidate = relativePath(path.posix.join(directory, filename));
-			if (entries.has(candidate)) return candidate;
+		for (const directory of search) {
+			const candidate = lookup(directory, filename);
+			if (candidate !== undefined) return candidate;
 		}
 		assert.fail(`${script}: GNU sysroot is missing ${name} in the target library paths`);
 	}
@@ -193,14 +230,18 @@ export function validateGnuSysroot(files, provenance) {
 			});
 		} else {
 			const ancestors = new Set([...active, name]);
-			for (const input of libraryScriptInputs(bytes, name)) {
+			for (const input of libraryScriptInputs(bytes, name, linker)) {
 				checkLibrary(resolveInput(name, input), ancestors, allowEmpty);
 			}
 		}
 		checked.add(name);
 	}
+	// All loose .o files passed the ELF check above. The startup files are
+	// linked unconditionally by the static driver, which has no LTO plugin.
 	for (const name of [`${gcc}/crtbeginT.o`, `${gcc}/crtend.o`,
-		'usr/lib/x86_64-linux-gnu/crt1.o', 'usr/lib/x86_64-linux-gnu/crti.o', 'usr/lib/x86_64-linux-gnu/crtn.o']) assertX86Elf(required(name), name, 1);
+		'usr/lib/x86_64-linux-gnu/crt1.o', 'usr/lib/x86_64-linux-gnu/crti.o', 'usr/lib/x86_64-linux-gnu/crtn.o']) {
+		assertNativeLtoFallback(required(name), name);
+	}
 	for (const name of [`${gcc}/libstdc++.a`, `${gcc}/libgcc.a`, `${gcc}/libgcc_eh.a`,
 		'usr/lib/x86_64-linux-gnu/libc.a', 'usr/lib/x86_64-linux-gnu/libm.a']) checkLibrary(name);
 	// These archives are linked when present. Some glibc distributions use
@@ -242,14 +283,16 @@ export async function packageCross({ compiler, sysroot, provenance: provenanceFi
 	assert.deepEqual(await directoryIdentity(path.join(compiler, 'resource-include')), receipt.cross.resourceHeaders, 'Resource headers changed after compilation');
 	const provenanceBytes = await fs.readFile(provenanceFile);
 	const gnu = validateProvenance(JSON.parse(provenanceBytes));
-	const files = await readNativeTree(sysroot);
-	const layout = validateGnuSysroot(files, gnu);
+	const emptyDirectories = [];
+	const files = await readNativeTree(sysroot, emptyDirectories);
+	const layout = validateGnuSysroot(files, gnu, { emptyDirectories });
 	const gccMarker = `${layout.gccInstallation}/crtbegin.o`;
 	assert(files.some((file) => `/sysroot/${file.path}` === gccMarker),
 		`Clang --gcc-install-dir requires ${gccMarker} to recognize the declared GCC installation`);
 	const resourceVersion = receipt.cross.resourceVersion;
 	assert(/^\d+$/.test(resourceVersion), 'Invalid Clang resource version');
-	const resources = await readNativeTree(path.join(compiler, 'resource-include'));
+	const resourceDirectories = [];
+	const resources = await readNativeTree(path.join(compiler, 'resource-include'), resourceDirectories);
 	for (const required of ['immintrin.h', 'avxintrin.h', 'avx2intrin.h', 'xmmintrin.h', 'emmintrin.h']) {
 		assert(resources.some((file) => file.path === required && file.bytes.length), `Resource headers lack ${required}`);
 	}
@@ -268,7 +311,7 @@ export async function packageCross({ compiler, sysroot, provenance: provenanceFi
 			moduleBytes[name] = bytes;
 		}
 	} finally { await fs.rm(verifyDirectory, { recursive: true, force: true }); }
-	const tar = deterministicTar(files);
+	const tar = deterministicTar(files, [...emptyDirectories, ...resourceDirectories.map(name => `lib/clang/${resourceVersion}/include/${name}`)]);
 	assets.sysroot = { path: 'sysroot.tar', ...identity(tar) };
 	const manifest = {
 		schemaVersion: 1, kind: profile.id, host: profile.host, target: profile.target,
