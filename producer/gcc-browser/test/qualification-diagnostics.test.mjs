@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '../qualification/compile.mjs';
+import { executeNative } from '../qualification/run.mjs';
 
 // Synthetic adapter failure tests only. This loader does not compile C/C++.
 async function syntheticInvocation(t, behavior) {
@@ -79,4 +80,21 @@ test('synthetic ordinary compiler failure remains a normal result without a stal
 	assert.equal(result.artifact, undefined);
 	assert.match(result.stderr, /synthetic GCC diagnostic before host failure/);
 	assert.deepEqual(await fs.readdir(output), ['result.json']);
+});
+
+test('native qualification runs a private copy with the artifact directory as cwd', {
+	skip: process.platform !== 'linux' || process.arch !== 'x64'
+}, async t => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'gcc-native-output-'));
+	t.after(() => fs.rm(output, { recursive: true, force: true }));
+	const artifact = path.join(output, 'stored.elf');
+	const build = spawnSync('cc', ['-static', '-no-pie', '-x', 'c', '-', '-o', artifact], {
+		input: '#include <sys/stat.h>\nint main(void) { struct stat run, stored; return stat("/proc/self/exe", &run) || stat("stored.elf", &stored) || (run.st_dev == stored.st_dev && run.st_ino == stored.st_ino); }',
+		encoding: 'utf8'
+	});
+	assert.ifError(build.error);
+	assert.equal(build.status, 0, build.stderr);
+	const result = await executeNative(artifact, { id: 'private-copy', request: { cpu: 'x86-64' }, stdin: '', stdout: '' }, output);
+	assert.equal(result.status, 0);
+	assert.equal(JSON.parse(await fs.readFile(path.join(output, 'native-execution.json'), 'utf8')).status, 0);
 });
