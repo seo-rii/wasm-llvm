@@ -452,6 +452,8 @@ test('native package is deterministic, preserves actual target files and stays u
 	const root = await temporary(t);
 	const compiler = path.join(root, 'compiler'); const sysroot = path.join(root, 'sysroot');
 	const fixture = gnuFixture(); await writeFiles(sysroot, fixture.files);
+	await fs.mkdir(path.join(sysroot, 'usr/include/vendor/search/empty'), { recursive: true });
+	await fs.mkdir(path.join(compiler, 'resource-include/empty'), { recursive: true });
 	const profileBytes = await fs.readFile(path.join(producer, 'cross/profile.json'));
 	const toolHostProfile = JSON.parse(await fs.readFile(path.join(producer, 'tool-host/profile.json')));
 	const resources = ['immintrin.h', 'avxintrin.h', 'avx2intrin.h', 'xmmintrin.h', 'emmintrin.h'].map((name) => ({ path: `resource-include/${name}`, bytes: Buffer.from('resource fixture') }));
@@ -476,6 +478,9 @@ test('native package is deterministic, preserves actual target files and stays u
 	const tar = await fs.readFile(path.join(output, manifest.assets.sysroot.path));
 	const entries = readTarEntries(tar);
 	assert.equal(manifest.fileCount, [...entries.values()].filter((entry) => !entry.directory).length);
+	assert(entries.get('usr/include/vendor/search/empty')?.directory);
+	assert(entries.get('usr/include/vendor/search')?.directory);
+	assert(entries.get('lib/clang/22/include/empty')?.directory);
 	assert(entries.has('lib/clang/22/include/immintrin.h'));
 	assert(entries.has('usr/include/c++/14/ext/pb_ds/detail/rb_tree_map_/rb_tree_.hpp'));
 	assert(![...entries.keys()].some((name) => name.includes('wasm32')));

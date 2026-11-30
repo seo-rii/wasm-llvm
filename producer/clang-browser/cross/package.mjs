@@ -32,7 +32,7 @@ export function relativePath(name) {
 
 // Flatten only links whose real destination is inside this particular input tree.
 // Absolute distro links must be normalized into that tree by its curator first.
-export async function readNativeTree(directory) {
+export async function readNativeTree(directory, emptyDirectories = []) {
 	const root = await fs.realpath(directory);
 	assert((await fs.stat(root)).isDirectory(), 'Input must be a directory');
 	const files = [];
@@ -44,13 +44,18 @@ export async function readNativeTree(directory) {
 		if (stat.isDirectory()) {
 			assert(!ancestors.has(resolved), `Sysroot directory link cycle: ${relative}`);
 			const next = new Set([...ancestors, resolved]);
-			for (const name of (await fs.readdir(resolved)).sort()) {
+			const children = (await fs.readdir(resolved)).sort();
+			if (relative && children.length === 0) {
+				assert(files.length + emptyDirectories.length < 50000, 'Sysroot exceeds entry budget');
+				emptyDirectories.push(relative);
+			}
+			for (const name of children) {
 				await visit(relativePath(relative ? `${relative}/${name}` : name), next);
 			}
 			return;
 		}
 		assert(stat.isFile(), `Non-regular sysroot input: ${relative}`);
-		assert(files.length < 50000 && stat.size <= MAX_BYTES - total, 'Sysroot exceeds the 512 MiB / 50000 file budget');
+		assert(files.length + emptyDirectories.length < 50000 && stat.size <= MAX_BYTES - total, 'Sysroot exceeds the 512 MiB / 50000 file budget');
 		const bytes = await fs.readFile(resolved);
 		assert(bytes.length === stat.size && bytes.length <= MAX_BYTES - total, `Sysroot changed while reading: ${relative}`);
 		total += bytes.length;
@@ -134,6 +139,11 @@ export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDir
 		const actual = files.map((file) => ({ path: file.path, ...identity(file.bytes) })).sort((a, b) => a.path.localeCompare(b.path, 'en'));
 		const expected = provenance.files.map(({ path: name, bytes, sha256 }) => ({ path: name, bytes, sha256 })).sort((a, b) => a.path.localeCompare(b.path, 'en'));
 		assert.deepEqual(actual, expected, 'Sysroot differs from imported package file inventory');
+		if (provenance.emptyDirectories !== undefined) {
+			assert(Array.isArray(provenance.emptyDirectories), 'Invalid GNU empty directory inventory');
+			assert.deepEqual([...emptyDirectories].sort(), provenance.emptyDirectories.map(relativePath).sort(),
+				'Sysroot differs from imported directory inventory');
+		}
 	}
 	const required = (name) => {
 		const bytes = entries.get(name);
@@ -272,11 +282,13 @@ export async function packageCross({ compiler, sysroot, provenance: provenanceFi
 	assert.deepEqual(await directoryIdentity(path.join(compiler, 'resource-include')), receipt.cross.resourceHeaders, 'Resource headers changed after compilation');
 	const provenanceBytes = await fs.readFile(provenanceFile);
 	const gnu = validateProvenance(JSON.parse(provenanceBytes));
-	const files = await readNativeTree(sysroot);
-	const layout = validateGnuSysroot(files, gnu);
+	const emptyDirectories = [];
+	const files = await readNativeTree(sysroot, emptyDirectories);
+	const layout = validateGnuSysroot(files, gnu, { emptyDirectories });
 	const resourceVersion = receipt.cross.resourceVersion;
 	assert(/^\d+$/.test(resourceVersion), 'Invalid Clang resource version');
-	const resources = await readNativeTree(path.join(compiler, 'resource-include'));
+	const resourceDirectories = [];
+	const resources = await readNativeTree(path.join(compiler, 'resource-include'), resourceDirectories);
 	for (const required of ['immintrin.h', 'avxintrin.h', 'avx2intrin.h', 'xmmintrin.h', 'emmintrin.h']) {
 		assert(resources.some((file) => file.path === required && file.bytes.length), `Resource headers lack ${required}`);
 	}
@@ -295,7 +307,7 @@ export async function packageCross({ compiler, sysroot, provenance: provenanceFi
 			moduleBytes[name] = bytes;
 		}
 	} finally { await fs.rm(verifyDirectory, { recursive: true, force: true }); }
-	const tar = deterministicTar(files);
+	const tar = deterministicTar(files, [...emptyDirectories, ...resourceDirectories.map(name => `lib/clang/${resourceVersion}/include/${name}`)]);
 	assets.sysroot = { path: 'sysroot.tar', ...identity(tar) };
 	const manifest = {
 		schemaVersion: 1, kind: profile.id, host: profile.host, target: profile.target,

@@ -86,6 +86,21 @@ async function fixture(t, { linuxArchitecture = 'amd64' } = {}) {
 	return { directory, root, output, provenance, manifests, records, calls, state, write, run };
 }
 
+test('imports selected empty include directories and verifies them during packaging', async (t) => {
+	const f = await fixture(t);
+	const name = 'usr/include/vendor/search';
+	await fs.mkdir(path.join(f.root, name), { recursive: true });
+	f.manifests.get('libc6-dev:amd64').push('/' + name);
+	await importNativeSysroot(f);
+	const receipt = JSON.parse(await fs.readFile(f.provenance, 'utf8'));
+	const emptyDirectories = [];
+	const files = await readNativeTree(f.output, emptyDirectories);
+	assert.deepEqual(receipt.emptyDirectories, [name]);
+	assert.deepEqual(emptyDirectories, [name]);
+	validateGnuSysroot(files, receipt, { emptyDirectories });
+	assert.throws(() => validateGnuSysroot(files, receipt), /directory inventory/);
+});
+
 test('imports only package-owned native files, flattens safe links, and records actual file hashes and notices', async (t) => {
 	const f = await fixture(t);
 	const alias = '/usr/include/stdint-alias.h';
