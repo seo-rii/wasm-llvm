@@ -225,8 +225,12 @@ export function validateGnuSysroot(files, provenance, { linker = 'lld', emptyDir
 		}
 		checked.add(name);
 	}
+	// All loose .o files passed the ELF check above. The startup files are
+	// linked unconditionally by the static driver, which has no LTO plugin.
 	for (const name of [`${gcc}/crtbeginT.o`, `${gcc}/crtend.o`,
-		'usr/lib/x86_64-linux-gnu/crt1.o', 'usr/lib/x86_64-linux-gnu/crti.o', 'usr/lib/x86_64-linux-gnu/crtn.o']) assertX86Elf(required(name), name, 1);
+		'usr/lib/x86_64-linux-gnu/crt1.o', 'usr/lib/x86_64-linux-gnu/crti.o', 'usr/lib/x86_64-linux-gnu/crtn.o']) {
+		assertNativeLtoFallback(required(name), name);
+	}
 	for (const name of [`${gcc}/libstdc++.a`, `${gcc}/libgcc.a`, `${gcc}/libgcc_eh.a`,
 		'usr/lib/x86_64-linux-gnu/libc.a', 'usr/lib/x86_64-linux-gnu/libm.a']) checkLibrary(name);
 	// These archives are linked when present. Some glibc distributions use

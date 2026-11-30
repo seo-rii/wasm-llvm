@@ -264,7 +264,7 @@ test('GNU archive lookup requires a first-member symbol index with valid member 
 	}
 });
 
-test('GNU fat LTO archive members retain native code while slim members require a plugin', async (t) => {
+test('runtime archives and startup objects require a native fallback for GNU LTO', async (t) => {
 	const directory = await temporary(t);
 	const compiler = 'x86_64-linux-gnu-gcc';
 	if (spawnSync(compiler, ['--version']).error?.code === 'ENOENT') {
@@ -273,16 +273,24 @@ test('GNU fat LTO archive members retain native code while slim members require 
 	}
 	const fixture = gnuFixture();
 	const runtime = fixture.files.find((file) => file.path.endsWith('/libgcc.a'));
+	const crt = fixture.files.find((file) => file.path.endsWith('/crt1.o'));
 	const object = path.join(directory, 'member.o');
 	// Include the metadata prefix in ordinary data to exercise the non-LTO case.
 	const input = 'const char *sample(void) { return ".gnu.lto_.lto.123"; }';
 	for (const flags of [[], ['-flto', '-ffat-lto-objects'], ['-flto', '-fno-fat-lto-objects']]) {
 		const result = spawnSync(compiler, [...flags, '-x', 'c', '-c', '-', '-o', object], { input, encoding: 'utf8' });
 		assert.equal(result.status, 0, result.stderr);
-		runtime.bytes = archive(await fs.readFile(object));
+		const bytes = await fs.readFile(object);
+		runtime.bytes = archive(bytes);
 		if (flags.includes('-fno-fat-lto-objects')) {
 			assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /libgcc.*slim GNU LTO/);
-		} else validateGnuSysroot(fixture.files, fixture.provenance);
+			runtime.bytes = archive();
+			crt.bytes = bytes;
+			assert.throws(() => validateGnuSysroot(fixture.files, fixture.provenance), /crt1\.o.*slim GNU LTO/);
+		} else {
+			crt.bytes = bytes;
+			validateGnuSysroot(fixture.files, fixture.provenance);
+		}
 	}
 });
 
