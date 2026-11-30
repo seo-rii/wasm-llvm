@@ -244,6 +244,9 @@ export async function packageCross({ compiler, sysroot, provenance: provenanceFi
 	const gnu = validateProvenance(JSON.parse(provenanceBytes));
 	const files = await readNativeTree(sysroot);
 	const layout = validateGnuSysroot(files, gnu);
+	const gccMarker = `${layout.gccInstallation}/crtbegin.o`;
+	assert(files.some((file) => `/sysroot/${file.path}` === gccMarker),
+		`Clang --gcc-install-dir requires ${gccMarker} to recognize the declared GCC installation`);
 	const resourceVersion = receipt.cross.resourceVersion;
 	assert(/^\d+$/.test(resourceVersion), 'Invalid Clang resource version');
 	const resources = await readNativeTree(path.join(compiler, 'resource-include'));

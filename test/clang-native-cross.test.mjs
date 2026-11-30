@@ -41,7 +41,7 @@ function gnuFixture() {
 		'usr/include/x86_64-linux-gnu/c++/14/bits/c++config.h', 'usr/include/x86_64-linux-gnu/c++/14/bits/stdc++.h',
 		'usr/share/doc/libstdc++/copyright'
 	].map((name) => ({ path: name, bytes: Buffer.from('synthetic packaging fixture; not a production GNU header\n') }));
-	for (const name of [`${gcc}/crtbeginT.o`, `${gcc}/crtend.o`, 'usr/lib/x86_64-linux-gnu/crt1.o',
+	for (const name of [`${gcc}/crtbegin.o`, `${gcc}/crtbeginT.o`, `${gcc}/crtend.o`, 'usr/lib/x86_64-linux-gnu/crt1.o',
 		'usr/lib/x86_64-linux-gnu/crti.o', 'usr/lib/x86_64-linux-gnu/crtn.o']) files.push({ path: name, bytes: elf() });
 	for (const name of [`${gcc}/libstdc++.a`, `${gcc}/libgcc.a`, `${gcc}/libgcc_eh.a`,
 		'usr/lib/x86_64-linux-gnu/libc.a', 'usr/lib/x86_64-linux-gnu/libm.a']) files.push({ path: name, bytes: archive() });
@@ -441,6 +441,18 @@ test('native package is deterministic, preserves actual target files and stays u
 	assert(![...entries.keys()].some((name) => name.includes('wasm32')));
 	const second = await packageCross({ compiler, sysroot, provenance, output: path.join(root, 'bundle2') });
 	assert.equal(second.manifestSha256, result.manifestSha256);
+	await t.test('Clang requires crtbegin.o in the declared GCC installation', async () => {
+		const marker = 'usr/lib/gcc/x86_64-linux-gnu/14/crtbegin.o';
+		assert(entries.has(marker));
+		const other = path.join(sysroot, 'usr/lib/gcc/x86_64-linux-gnu/15/crtbegin.o');
+		await fs.mkdir(path.dirname(other), { recursive: true });
+		await fs.rename(path.join(sysroot, marker), other);
+		const missing = path.join(root, 'missing-marker');
+		await assert.rejects(packageCross({ compiler, sysroot, provenance, output: missing }),
+			/Clang.*--gcc-install-dir.*usr\/lib\/gcc\/x86_64-linux-gnu\/14\/crtbegin\.o/);
+		await assert.rejects(fs.stat(missing), { code: 'ENOENT' });
+		await fs.rename(other, path.join(sysroot, marker));
+	});
 	// Packaging tests use an ABI-only stub. It must never pass real codegen qualification.
 	const qualification = path.join(root, 'qualification');
 	await assert.rejects(qualifyCross(output, qualification), /x86-64/);

@@ -141,6 +141,10 @@ and `resourceDir: "/sysroot/lib/clang/22"`. The public `gnu` summary contains
 receipt's bytes and SHA-256. Assets are raw files; HTTP content encoding is a transport
 choice, not another archive layer. No MemFS module is required by this contract.
 
+The Clang packager requires `crtbegin.o` in the declared GCC installation. The driver
+uses that file to recognize the directory passed to `--gcc-install-dir`, even when it
+links the static startup object `crtbeginT.o`.
+
 The host mounts the actual verified modules at the declared executable paths for driver
 discovery, implements the existing synchronous tool host and initial cwd ABI, and shares
 the filesystem with the child linker. The C++ command includes `--driver-mode=g++`:
