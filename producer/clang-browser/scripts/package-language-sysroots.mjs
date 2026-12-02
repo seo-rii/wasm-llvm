@@ -113,10 +113,13 @@ export async function packageLanguageSysroots({ sysroot, output, toolchainReceip
 	const extra = entries.filter(e=>isCppSysrootPath(e.path));
 	if (!extra.some(e=>e.path.split('/').includes('c++')) || !extra.some(e=>e.path.endsWith('/libc++.a')))
 		throw new Error('Expected a full C/C++ source sysroot');
-	const files = entries.map(e=>({ path:e.path, bytes:e.bytes.length, sha256:digest(e.bytes) }));
+	const inventoryByPath = new Map();
+	for (const entry of entries) {
+		inventoryByPath.set(entry.path, { path:entry.path, bytes:entry.bytes.length, sha256:digest(entry.bytes) });
+	}
 	const manifest = {
 		format:'wasm-clang-language-sysroots-v1',
-		source:{ llvmVersion:receipt.llvmVersion, llvmCommit:receipt.llvmCommit, toolchainReceiptSha256:digest(receiptBytes), inventorySha256:digest(JSON.stringify(files)) },
+		source:{ llvmVersion:receipt.llvmVersion, llvmCommit:receipt.llvmCommit, toolchainReceiptSha256:digest(receiptBytes), inventorySha256:digest(JSON.stringify([...inventoryByPath.values()])) },
 		profiles:{ c:['c-sysroot.tar.gz'], cpp:['c-sysroot.tar.gz','cpp-addon.tar.gz'] }, assets:{}
 	};
 	await fs.mkdir(path.dirname(out), { recursive:true });
@@ -129,7 +132,7 @@ export async function packageLanguageSysroots({ sysroot, output, toolchainReceip
 	catch (error) { if (error.code === 'EEXIST') throw new Error('Output already exists'); throw error; }
 	for (const [name, selected] of [['c-sysroot.tar.gz',core],['cpp-addon.tar.gz',extra]]) {
 		const tar = deterministicTar(selected), compressed = gzipSync(tar,{level:9,mtime:0});
-		manifest.assets[name] = { bytes:compressed.length, sha256:digest(compressed), uncompressedBytes:tar.length, uncompressedSha256:digest(tar), files:selected.map(e=>files.find(f=>f.path===e.path)) };
+		manifest.assets[name] = { bytes:compressed.length, sha256:digest(compressed), uncompressedBytes:tar.length, uncompressedSha256:digest(tar), files:selected.map(e=>inventoryByPath.get(e.path)) };
 		await fs.writeFile(path.join(finalOut,name),compressed,{flag:'wx'});
 	}
 	const metadata=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
