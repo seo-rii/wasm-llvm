@@ -12,6 +12,9 @@ The [producer contract](../producer/gcc-wasi/README.md#tls-profile-and-reproduct
 contains the build and reproduction commands. The companion `wasm-idle` GCC
 README documents the public `tls` and shared-memory request fields.
 
+References to local output paths in this report identify historical artifacts.
+See the historical [TLS errno diagnostics](gcc-wasi-qualification-notes-20261106.md#issue-68--tls-errno-diagnostics).
+
 ## Bound implementation
 
 | Input | Identity |
