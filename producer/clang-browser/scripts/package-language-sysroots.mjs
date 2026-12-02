@@ -64,12 +64,17 @@ export function deterministicTar(files, emptyDirectories = []) {
 			prefix = name.slice(0,slash); tail = name.slice(slash+1);
 		}
 		const header = Buffer.alloc(512);
-		const field = (text, at, length) => { const value = Buffer.from(text); if (value.length > length) throw new Error('USTAR field overflow'); value.copy(header,at); };
+		const field = (text, at, length) => {
+			if (Buffer.byteLength(text) > length) throw new Error('USTAR field overflow');
+			header.write(text,at,length);
+		};
 		const octal = (value, at, length) => field(value.toString(8).padStart(length-1,'0')+'\0',at,length);
 		field(tail,0,100); octal(entry.directory?0o755:0o644,100,8); octal(0,108,8); octal(0,116,8);
 		octal(entry.bytes.length,124,12); octal(0,136,12); header.fill(32,148,156); header[156]=entry.directory?53:48;
 		field('ustar\0',257,6); field('00',263,2); field(prefix,345,155);
-		field([...header].reduce((a,b)=>a+b,0).toString(8).padStart(6,'0')+'\0 ',148,8);
+		let checksum = 0;
+		for (let i = 0; i < header.length; i++) checksum += header[i];
+		field(checksum.toString(8).padStart(6,'0')+'\0 ',148,8);
 		chunks.push(header);
 		if (!entry.directory) {
 			// Buffer.concat copies the payload into the finished archive.
