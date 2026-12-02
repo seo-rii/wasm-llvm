@@ -5,6 +5,9 @@ ordinary and exception-enabled private-memory runtimes. It also corrects the
 Wasm member-function-pointer ABI used by GNU's timezone initialization. The
 compiler, both GNU libraries, and package use the same complete source29 pin.
 
+References to local output paths in this report identify historical artifacts.
+See the historical [source29 finalizer contract list](gcc-wasi-qualification-notes-20261106.md#issue-85--corrected-source29-finalizer).
+
 ## Data and runtime contract
 
 `producer/gcc-wasi/tzdb.lock.json` pins GNU's `tzdb.cc`, its public-domain

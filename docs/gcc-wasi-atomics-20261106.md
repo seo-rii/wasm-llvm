@@ -15,6 +15,9 @@ atomic operations, the original GNU libatomic for generic/16-byte operations,
 and an opt-in SDK shared-entry contract. General pthreads, C++ threads, TLS and
 exceptions remain separate work.
 
+References to local output paths in this report identify historical artifacts.
+The historical results below summarize the original private qualification run.
+
 ## Final source and compiler identities
 
 | Input | SHA-256 / revision |
