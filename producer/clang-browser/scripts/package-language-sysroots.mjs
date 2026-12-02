@@ -71,7 +71,11 @@ export function deterministicTar(files, emptyDirectories = []) {
 		field('ustar\0',257,6); field('00',263,2); field(prefix,345,155);
 		field([...header].reduce((a,b)=>a+b,0).toString(8).padStart(6,'0')+'\0 ',148,8);
 		chunks.push(header);
-		if (!entry.directory) chunks.push(Buffer.from(entry.bytes),Buffer.alloc((512-entry.bytes.length%512)%512));
+		if (!entry.directory) {
+			// Buffer.concat copies the payload into the finished archive.
+			const payload = Buffer.isBuffer(entry.bytes) ? entry.bytes : Buffer.from(entry.bytes);
+			chunks.push(payload, Buffer.alloc((512-entry.bytes.length%512)%512));
+		}
 	}
 	return Buffer.concat([...chunks,Buffer.alloc(1024)]);
 }
