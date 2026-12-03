@@ -72,6 +72,22 @@ test('rejects symlinks, missing C inputs, and output inside input',async t=>{
  await assert.rejects(packageLanguageSysroots({...f,output:path.join(f.sysroot,'out')}),/outside/);
  await fs.unlink(path.join(f.sysroot,'include/stdio.h'));await assert.rejects(packageLanguageSysroots(f),/Missing required/);
 });
+for (const source of ['lib/wasm32-wasi/crt1.o', 'lib/wasm32-wasi/libc.a', 'lib/clang/22/lib/wasi/libclang_rt.builtins-wasm32.a']) {
+ test(`rejects a C profile with ${source} present only in the C++ addon`, async t => {
+  const f = await fixture(t);
+  await fs.rename(path.join(f.sysroot, source), path.join(f.sysroot, 'include/c++/v1', path.basename(source)));
+  await assert.rejects(packageLanguageSysroots(f), /Missing required C sysroot input/);
+  await assert.rejects(fs.stat(f.output), { code: 'ENOENT' });
+ });
+}
+test('requires a C++ standard header even when the library lives under c++', async t => {
+ const f = await fixture(t);
+ await fs.unlink(path.join(f.sysroot, 'include/c++/v1/vector'));
+ await fs.mkdir(path.join(f.sysroot, 'lib/c++'));
+ await fs.rename(path.join(f.sysroot, 'lib/wasm32-wasi/libc++.a'), path.join(f.sysroot, 'lib/c++/libc++.a'));
+ await assert.rejects(packageLanguageSysroots(f), /Expected a full C\/C\+\+ source sysroot/);
+ await assert.rejects(fs.stat(f.output), { code: 'ENOENT' });
+});
 test('rejects output inside the sysroot through a symlinked ancestor',async t=>{
  const f=await fixture(t),alias=path.join(f.temp,'alias');await fs.symlink(f.sysroot,alias);
  const output=path.join(alias,'generated','out');
