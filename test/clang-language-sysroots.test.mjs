@@ -109,3 +109,30 @@ test('USTAR encodes prefix paths and rejects traversal/control names',()=>{
  const tar=deterministicTar([{path:'include/'+('long/'.repeat(24))+'header.h',bytes:Buffer.from('x')}]);assert.equal(tar.length%512,0);
  for(const name of ['../x','/x','x/../y','x\\y','x\0y'])assert.throws(()=>deterministicTar([{path:name,bytes:Buffer.alloc(0)}]),/Unsafe/);
 });
+test('USTAR preserves UTF-8 names at the exact prefix and tail byte limits', () => {
+ const prefix = 'é'.repeat(38) + '/' + '한'.repeat(26);
+ const tail = '🙂'.repeat(25);
+ const tar = name => deterministicTar([{path:name, bytes:Buffer.from('x')}]);
+ assert.equal(tarEntries(tar(prefix + '/' + tail)).at(-1).path, prefix + '/' + tail);
+ for (const name of [prefix + 'a/' + tail, prefix + '/' + tail + 'a'])
+  assert.throws(() => tar(name), /USTAR limit/);
+});
+test('copies visible file payloads into an independent archive', () => {
+ const buffer = Buffer.from([9, 1, 2, 9]);
+ const typed = new Uint8Array([9, 3, 4, 9]);
+ const numbers = [5, 6];
+ const tar = deterministicTar([
+  { path: 'a', bytes: buffer.subarray(1, 3) },
+  { path: 'b', bytes: typed.subarray(1, 3) },
+  { path: 'c', bytes: numbers }
+ ]);
+ buffer.fill(0);
+ typed.fill(0);
+ numbers.fill(0);
+ const expected = deterministicTar([
+  { path: 'a', bytes: Buffer.from([1, 2]) },
+  { path: 'b', bytes: Buffer.from([3, 4]) },
+  { path: 'c', bytes: Buffer.from([5, 6]) }
+ ]);
+ assert.deepEqual(tar, expected);
+});

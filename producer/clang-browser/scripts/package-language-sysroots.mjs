@@ -64,14 +64,23 @@ export function deterministicTar(files, emptyDirectories = []) {
 			prefix = name.slice(0,slash); tail = name.slice(slash+1);
 		}
 		const header = Buffer.alloc(512);
-		const field = (text, at, length) => { const value = Buffer.from(text); if (value.length > length) throw new Error('USTAR field overflow'); value.copy(header,at); };
+		const field = (text, at, length) => {
+			if (Buffer.byteLength(text) > length) throw new Error('USTAR field overflow');
+			header.write(text,at,length);
+		};
 		const octal = (value, at, length) => field(value.toString(8).padStart(length-1,'0')+'\0',at,length);
 		field(tail,0,100); octal(entry.directory?0o755:0o644,100,8); octal(0,108,8); octal(0,116,8);
 		octal(entry.bytes.length,124,12); octal(0,136,12); header.fill(32,148,156); header[156]=entry.directory?53:48;
 		field('ustar\0',257,6); field('00',263,2); field(prefix,345,155);
-		field([...header].reduce((a,b)=>a+b,0).toString(8).padStart(6,'0')+'\0 ',148,8);
+		let checksum = 0;
+		for (let i = 0; i < header.length; i++) checksum += header[i];
+		field(checksum.toString(8).padStart(6,'0')+'\0 ',148,8);
 		chunks.push(header);
-		if (!entry.directory) chunks.push(Buffer.from(entry.bytes),Buffer.alloc((512-entry.bytes.length%512)%512));
+		if (!entry.directory) {
+			// Buffer.concat copies the payload into the finished archive.
+			const payload = Buffer.isBuffer(entry.bytes) ? entry.bytes : Buffer.from(entry.bytes);
+			chunks.push(payload, Buffer.alloc((512-entry.bytes.length%512)%512));
+		}
 	}
 	return Buffer.concat([...chunks,Buffer.alloc(1024)]);
 }
@@ -109,10 +118,13 @@ export async function packageLanguageSysroots({ sysroot, output, toolchainReceip
 	const extra = entries.filter(e=>isCppSysrootPath(e.path));
 	if (!extra.some(e=>e.path.split('/').includes('c++')) || !extra.some(e=>e.path.endsWith('/libc++.a')))
 		throw new Error('Expected a full C/C++ source sysroot');
-	const files = entries.map(e=>({ path:e.path, bytes:e.bytes.length, sha256:digest(e.bytes) }));
+	const inventoryByPath = new Map();
+	for (const entry of entries) {
+		inventoryByPath.set(entry.path, { path:entry.path, bytes:entry.bytes.length, sha256:digest(entry.bytes) });
+	}
 	const manifest = {
 		format:'wasm-clang-language-sysroots-v1',
-		source:{ llvmVersion:receipt.llvmVersion, llvmCommit:receipt.llvmCommit, toolchainReceiptSha256:digest(receiptBytes), inventorySha256:digest(JSON.stringify(files)) },
+		source:{ llvmVersion:receipt.llvmVersion, llvmCommit:receipt.llvmCommit, toolchainReceiptSha256:digest(receiptBytes), inventorySha256:digest(JSON.stringify([...inventoryByPath.values()])) },
 		profiles:{ c:['c-sysroot.tar.gz'], cpp:['c-sysroot.tar.gz','cpp-addon.tar.gz'] }, assets:{}
 	};
 	await fs.mkdir(path.dirname(out), { recursive:true });
@@ -125,7 +137,7 @@ export async function packageLanguageSysroots({ sysroot, output, toolchainReceip
 	catch (error) { if (error.code === 'EEXIST') throw new Error('Output already exists'); throw error; }
 	for (const [name, selected] of [['c-sysroot.tar.gz',core],['cpp-addon.tar.gz',extra]]) {
 		const tar = deterministicTar(selected), compressed = gzipSync(tar,{level:9,mtime:0});
-		manifest.assets[name] = { bytes:compressed.length, sha256:digest(compressed), uncompressedBytes:tar.length, uncompressedSha256:digest(tar), files:selected.map(e=>files.find(f=>f.path===e.path)) };
+		manifest.assets[name] = { bytes:compressed.length, sha256:digest(compressed), uncompressedBytes:tar.length, uncompressedSha256:digest(tar), files:selected.map(e=>inventoryByPath.get(e.path)) };
 		await fs.writeFile(path.join(finalOut,name),compressed,{flag:'wx'});
 	}
 	const metadata=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
