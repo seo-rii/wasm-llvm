@@ -13,7 +13,7 @@ export function isCppSysrootPath(name) {
 	return name.split('/').includes('c++') || /^libc\+\+(?:abi)?\.a$/.test(path.posix.basename(name));
 }
 function safePath(name) {
-	if (!name || name.startsWith('/') || /[\\\x00-\x1f\x7f:]/.test(name) || name.split('/').some(p => !p || p === '.' || p === '..'))
+	if (!name || /\p{Surrogate}/u.test(name) || name.startsWith('/') || /[\\\x00-\x1f\x7f:]/.test(name) || name.split('/').some(p => !p || p === '.' || p === '..'))
 		throw new Error(`Unsafe sysroot path: ${JSON.stringify(name)}`);
 	return name;
 }

@@ -125,6 +125,15 @@ test('USTAR encodes prefix paths and rejects traversal/control names',()=>{
  const tar=deterministicTar([{path:'include/'+('long/'.repeat(24))+'header.h',bytes:Buffer.from('x')}]);assert.equal(tar.length%512,0);
  for(const name of ['../x','/x','x/../y','x\\y','x\0y'])assert.throws(()=>deterministicTar([{path:name,bytes:Buffer.alloc(0)}]),/Unsafe/);
 });
+test('rejects unpaired surrogates in file and directory names before TAR encoding', () => {
+ const file = name => ({ path: name, bytes: Buffer.alloc(0) });
+ const replacement = file('\ufffd.h');
+ for (const name of ['\ud800.h', '\udfff.h']) {
+  assert.throws(() => deterministicTar([replacement, file(name)]), /Unsafe sysroot path/);
+  assert.throws(() => deterministicTar([], [name]), /Unsafe sysroot path/);
+ }
+ assert.deepEqual(tarEntries(deterministicTar([replacement])).map(entry => entry.path), ['\ufffd.h']);
+});
 test('USTAR preserves UTF-8 names at the exact prefix and tail byte limits', () => {
  const prefix = 'é'.repeat(38) + '/' + '한'.repeat(26);
  const tail = '🙂'.repeat(25);
