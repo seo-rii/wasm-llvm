@@ -72,6 +72,22 @@ test('rejects symlinks, missing C inputs, and output inside input',async t=>{
  await assert.rejects(packageLanguageSysroots({...f,output:path.join(f.sysroot,'out')}),/outside/);
  await fs.unlink(path.join(f.sysroot,'include/stdio.h'));await assert.rejects(packageLanguageSysroots(f),/Missing required/);
 });
+for (const source of ['lib/wasm32-wasi/crt1.o', 'lib/wasm32-wasi/libc.a', 'lib/clang/22/lib/wasi/libclang_rt.builtins-wasm32.a']) {
+ test(`rejects a C profile with ${source} present only in the C++ addon`, async t => {
+  const f = await fixture(t);
+  await fs.rename(path.join(f.sysroot, source), path.join(f.sysroot, 'include/c++/v1', path.basename(source)));
+  await assert.rejects(packageLanguageSysroots(f), /Missing required C sysroot input/);
+  await assert.rejects(fs.stat(f.output), { code: 'ENOENT' });
+ });
+}
+test('requires a C++ standard header even when the library lives under c++', async t => {
+ const f = await fixture(t);
+ await fs.unlink(path.join(f.sysroot, 'include/c++/v1/vector'));
+ await fs.mkdir(path.join(f.sysroot, 'lib/c++'));
+ await fs.rename(path.join(f.sysroot, 'lib/wasm32-wasi/libc++.a'), path.join(f.sysroot, 'lib/c++/libc++.a'));
+ await assert.rejects(packageLanguageSysroots(f), /Expected a full C\/C\+\+ source sysroot/);
+ await assert.rejects(fs.stat(f.output), { code: 'ENOENT' });
+});
 test('rejects output inside the sysroot through a symlinked ancestor',async t=>{
  const f=await fixture(t),alias=path.join(f.temp,'alias');await fs.symlink(f.sysroot,alias);
  const output=path.join(alias,'generated','out');
@@ -108,6 +124,15 @@ test('rejects invalid provenance',async t=>{const f=await fixture(t);await fs.wr
 test('USTAR encodes prefix paths and rejects traversal/control names',()=>{
  const tar=deterministicTar([{path:'include/'+('long/'.repeat(24))+'header.h',bytes:Buffer.from('x')}]);assert.equal(tar.length%512,0);
  for(const name of ['../x','/x','x/../y','x\\y','x\0y'])assert.throws(()=>deterministicTar([{path:name,bytes:Buffer.alloc(0)}]),/Unsafe/);
+});
+test('rejects unpaired surrogates in file and directory names before TAR encoding', () => {
+ const file = name => ({ path: name, bytes: Buffer.alloc(0) });
+ const replacement = file('\ufffd.h');
+ for (const name of ['\ud800.h', '\udfff.h']) {
+  assert.throws(() => deterministicTar([replacement, file(name)]), /Unsafe sysroot path/);
+  assert.throws(() => deterministicTar([], [name]), /Unsafe sysroot path/);
+ }
+ assert.deepEqual(tarEntries(deterministicTar([replacement])).map(entry => entry.path), ['\ufffd.h']);
 });
 test('USTAR preserves UTF-8 names at the exact prefix and tail byte limits', () => {
  const prefix = 'é'.repeat(38) + '/' + '한'.repeat(26);

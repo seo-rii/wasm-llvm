@@ -13,7 +13,7 @@ export function isCppSysrootPath(name) {
 	return name.split('/').includes('c++') || /^libc\+\+(?:abi)?\.a$/.test(path.posix.basename(name));
 }
 function safePath(name) {
-	if (!name || name.startsWith('/') || /[\\\x00-\x1f\x7f:]/.test(name) || name.split('/').some(p => !p || p === '.' || p === '..'))
+	if (!name || /\p{Surrogate}/u.test(name) || name.startsWith('/') || /[\\\x00-\x1f\x7f:]/.test(name) || name.split('/').some(p => !p || p === '.' || p === '..'))
 		throw new Error(`Unsafe sysroot path: ${JSON.stringify(name)}`);
 	return name;
 }
@@ -111,12 +111,11 @@ export async function packageLanguageSysroots({ sysroot, output, toolchainReceip
 	if (!/^[a-f0-9]{40}$/.test(receipt.llvmCommit) || typeof receipt.llvmVersion !== 'string' || !receipt.llvmVersion)
 		throw new Error('Toolchain receipt must identify the exact LLVM revision/version');
 	const entries = await readSysroot(root);
-	const paths = entries.map(e=>e.path);
-	for (const required of [/^include\/(?:wasm32-wasi\/)?stdio\.h$/, /(?:^|\/)crt1\.o$/, /(?:^|\/)libc\.a$/, /(?:^|\/)libclang_rt\.builtins[^/]*\.a$/])
-		if (!paths.some(p=>required.test(p))) throw new Error(`Missing required C sysroot input: ${required}`);
 	const core = entries.filter(e=>!isCppSysrootPath(e.path));
 	const extra = entries.filter(e=>isCppSysrootPath(e.path));
-	if (!extra.some(e=>e.path.split('/').includes('c++')) || !extra.some(e=>e.path.endsWith('/libc++.a')))
+	for (const required of [/^include\/(?:wasm32-wasi\/)?stdio\.h$/, /(?:^|\/)crt1\.o$/, /(?:^|\/)libc\.a$/, /(?:^|\/)libclang_rt\.builtins[^/]*\.a$/])
+		if (!core.some(e=>required.test(e.path))) throw new Error(`Missing required C sysroot input: ${required}`);
+	if (!extra.some(e=>/^include\/(?:wasm32-wasi\/)?c\+\+\/v1\/vector$/.test(e.path)) || !extra.some(e=>e.path.endsWith('/libc++.a')))
 		throw new Error('Expected a full C/C++ source sysroot');
 	const inventoryByPath = new Map();
 	for (const entry of entries) {
