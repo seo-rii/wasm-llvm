@@ -8,18 +8,18 @@ const moduleDigests = new Set([
 ]);
 const glueDigest = '92dce989f2623a6e8930369dd205301c2815d70cf81312c64de1c47a16302b27';
 
-export function hasSingleThreadClangdProfile(digest: string) {
+export function hasSingleThreadClangdProfile(digest) {
 	return moduleDigests.has(digest);
 }
 
-export async function clangdDigest(bytes: Uint8Array<ArrayBuffer>) {
+export async function clangdDigest(bytes) {
 	return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
 		b.toString(16).padStart(2, '0')
 	).join('');
 }
 
 /** Takes ownership of verified bytes. Flags 3 and 1 both retain the declared maximum. */
-export function usePrivateClangdMemory(bytes: Uint8Array<ArrayBuffer>, digest: string) {
+export function usePrivateClangdMemory(bytes, digest) {
 	if (!hasSingleThreadClangdProfile(digest) || bytes[3733] !== 3)
 		throw new Error('Unsupported clangd memory import');
 	bytes[3733] = 1;
@@ -33,7 +33,7 @@ export const singleThreadClangdArgs = [
 	'--compile_args_from=lsp'
 ];
 
-export async function singleThreadClangdSource(bytes: Uint8Array<ArrayBuffer>, jspi: boolean) {
+export async function singleThreadClangdSource(bytes, jspi) {
 	if ((await clangdDigest(bytes)) !== glueDigest)
 		throw new Error('Single-thread clangd requires the glue matching the pinned Wasm module');
 	let source = new TextDecoder()

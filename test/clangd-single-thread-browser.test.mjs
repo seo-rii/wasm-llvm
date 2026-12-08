@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import {
 	clangdDigest, singleThreadClangdArgs, singleThreadClangdSource, usePrivateClangdMemory
-} from '../producer/clang-browser/scripts/clangd-single-thread.ts';
+} from '../producer/clang-browser/scripts/clangd-single-thread.mjs';
 
 test('pinned clangd serves diagnostics, workspace headers and hover without shared memory', { timeout: 180_000 }, async t => {
 	const directory = process.env.WASM_LLVM_CLANG_ARTIFACT_DIR

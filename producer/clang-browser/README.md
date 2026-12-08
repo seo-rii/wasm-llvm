@@ -403,7 +403,7 @@ pointer using the deployment system. Building and publishing remain separate ope
 ### Non-isolated clangd
 
 The shipped LLVM 22 clangd can serve JSON-RPC on a single worker with ordinary
-Wasm memory. The digest-bound adapter in `scripts/clangd-single-thread.ts`
+Wasm memory. The digest-bound adapter in `scripts/clangd-single-thread.mjs`
 changes the memory import to private, disables Emscripten's pthread pool and
 mailbox wait, and connects JSPI to the existing stdin import and main export.
 It also supports the release's Asyncify stdin on engines without JSPI. Run
