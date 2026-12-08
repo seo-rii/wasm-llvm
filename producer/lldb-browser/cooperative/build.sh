@@ -20,7 +20,7 @@ cargo run --locked --quiet --manifest-path "$here/../../cooperative-wasm/Cargo.t
 gzip -n -9 -c "$tmp/private.wasm" > "$tmp/lldb-private.wasm.gz"
 node "$here/glue.mjs" "$input/lldb-web-dap.js" "$tmp/lldb-private.js.bin"
 (cd "$tmp" && sha256sum -c <<'PINS'
-191c55c4d54e53dd3490253d7fb71094fc66638dee4507fb70d56445baae0e93  lldb-private.js.bin
+99a3a8abb073f176dc32120774ebab10a3ebf95e29b49199b8d1e9cf1c351a75  lldb-private.js.bin
 a14970fe7c10d7f6db88553241da8b4c8bf665bf65a48c33dd600e7789fe7cfc  lldb-private.wasm.gz
 PINS
 )
