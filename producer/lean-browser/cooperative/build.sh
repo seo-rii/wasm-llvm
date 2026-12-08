@@ -10,7 +10,7 @@ SOURCE="$WORK/source"
 BUILD="$WORK/build"
 JOBS=${WASM_LLVM_LEAN_JOBS:-3}
 MODE=${1:-runtime}
-case "$MODE" in runtime|frontend) ;; *) echo "usage: $0 [runtime|frontend]" >&2; exit 2 ;; esac
+case "$MODE" in runtime|stdio|frontend) ;; *) echo "usage: $0 [runtime|stdio|frontend]" >&2; exit 2 ;; esac
 [[ "$JOBS" =~ ^[1-3]$ ]] || { echo 'WASM_LLVM_LEAN_JOBS must be 1, 2, or 3' >&2; exit 2; }
 
 pin() { node -p "require(process.argv[1]).$1" "$PRODUCER/manifest.json"; }
@@ -68,10 +68,28 @@ em++ -O2 -fwasm-exceptions -I"$BUILD/include" "$HERE/task-probe.cpp" \
   "$BUILD/lib/lean/libleanrt.a" "$libuv/libuv.a" -sALLOW_MEMORY_GROWTH=1 \
   -sEXPORTED_RUNTIME_METHODS=callMain -sEXIT_RUNTIME=1 -o "$WORK/task-probe.mjs"
 node "$HERE/qualify.mjs" runtime "$WORK/task-probe.mjs"
+[ "$MODE" != runtime ] || exit 0
+
+# Compile the real Init error constructors used by the runtime's FS.Handle implementation.
+# This small entrypoint qualifies asynchronous stdin before building the entire compiler.
+bash "$PRODUCER/scripts/build.sh" fetch
+bootstrap="$BASE/lean-$(pin sources.lean4.version)-linux"
+(
+  cd "$SOURCE/src"
+  LEAN_PATH="$bootstrap/lib/lean" "$bootstrap/bin/lean" -j1 -R . -Dinterpreter.prefer_native=false \
+    -c "$WORK/io-errors.c" Init/System/IOError.lean
+)
+emcc -c -O2 -DNDEBUG -DLEAN_EMSCRIPTEN -fwasm-exceptions -w -I"$BUILD/include" "$WORK/io-errors.c" -o "$WORK/io-errors.o"
+jspi=(-sJSPI -sJSPI_IMPORTS=fd_read -sIMPORTED_MEMORY=1 --js-library "$HERE/stdio.js")
+em++ -O2 -fwasm-exceptions -I"$BUILD/include" "$HERE/stdin-probe.cpp" "$WORK/io-errors.o" \
+  "$BUILD/lib/lean/libleanrt.a" "$libuv/libuv.a" "${jspi[@]}" -sALLOW_MEMORY_GROWTH=1 \
+  -sMODULARIZE -sEXPORT_ES6 -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sFORCE_FILESYSTEM=1 \
+  -sEXPORTED_RUNTIME_METHODS=FS,callMain -o "$WORK/stdin-probe.mjs"
+node "$HERE/qualify.mjs" stdio "$WORK/stdin-probe.mjs"
 [ "$MODE" = frontend ] || exit 0
 
 # Generate C with the pinned native stage1 bootstrap, also used by the release recipe.
-bash "$PRODUCER/scripts/build.sh" fetch cgen
+bash "$PRODUCER/scripts/build.sh" cgen
 cmake --build "$BUILD" --parallel "$JOBS" --target leancpp leanshell leanmain
 CGEN="$BASE/cgen"
 OBJ="$WORK/objects"
@@ -99,7 +117,7 @@ import sys
 for module in Path(sys.argv[1]).read_text().splitlines():
     print(shlex.quote(str(Path(sys.argv[2]) / (module + ".o"))))
 PYTHON
-emcc -O2 -fwasm-exceptions @"$WORK/objects.rsp" "$WORK/symtab.o" \
+emcc -O2 -fwasm-exceptions "${jspi[@]}" @"$WORK/objects.rsp" "$WORK/symtab.o" \
   "$BUILD/lib/temp/libleanmain.a" "$BUILD/lib/temp/libleanshell.a" \
   "$BUILD/lib/lean/libleancpp.a" "$BUILD/lib/lean/libleanrt.a" "$libuv/libuv.a" -Wl,--gc-sections \
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=16777216 \

@@ -129,12 +129,24 @@ and exercises promise resolution, task map/bind, nested waits and `IO.waitAny`. 
 stage can reuse an existing Git checkout containing the pinned Lean revision through
 `WASM_LLVM_LEAN_GIT_SOURCE`. It needs neither a native bootstrap nor the full Lean standard library.
 
+The stdio probe also uses the native bootstrap to compile `Init.System.IOError` for wasm32.
+It links the original `IO.FS.Handle.getLine` implementation to the JSPI `fd_read` adapter.
+An ordinary Chromium worker prints a prompt, waits for a UTF-8 message, reads EOF and exits.
+Hosts can set `Module.readStdin(capacity)` to return a promise of at most `capacity` bytes,
+with an empty byte array for EOF. Regular files still use the Emscripten filesystem.
+
+```sh
+bash producer/lean-browser/cooperative/build.sh stdio
+node producer/lean-browser/cooperative/interactive-browser.mjs stdio out/lean-browser-work/cooperative
+```
+
 The full frontend build also needs the pinned native bootstrap (580,432,872 bytes downloaded,
 3,068,313,425 bytes of extracted files), generated C for 2,356 modules, their Wasm objects
 and linker scratch space. On a build host with space for those inputs and the SDK, run:
 
 ```sh
 bash producer/lean-browser/cooperative/build.sh frontend
+node producer/lean-browser/cooperative/interactive-browser.mjs frontend out/lean-browser-work/cooperative
 ```
 
 The frontend stage generates C with the pinned native release, compiles every module without
