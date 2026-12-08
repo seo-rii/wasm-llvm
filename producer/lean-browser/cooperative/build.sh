@@ -48,12 +48,17 @@ base_tree=$(
   git -C "$SOURCE" write-tree
 )
 GIT_INDEX_FILE="$index" git -C "$SOURCE" apply --cached "$HERE/scheduler.patch"
+scheduler_tree=$(GIT_INDEX_FILE="$index" git -C "$SOURCE" write-tree)
+GIT_INDEX_FILE="$index" git -C "$SOURCE" apply --cached "$HERE/lsp.patch"
 expected_tree=$(GIT_INDEX_FILE="$index" git -C "$SOURCE" write-tree)
 if git -C "$SOURCE" diff --quiet HEAD -- src; then
   git -C "$SOURCE" apply "$base_patch"
 fi
 if git -C "$SOURCE" diff --quiet "$base_tree" -- src; then
   git -C "$SOURCE" apply "$HERE/scheduler.patch"
+fi
+if git -C "$SOURCE" diff --quiet "$scheduler_tree" -- src; then
+  git -C "$SOURCE" apply "$HERE/lsp.patch"
 fi
 [ -z "$(git -C "$SOURCE" ls-files --others --exclude-standard -- src tests)" ] &&
   git -C "$SOURCE" diff --quiet "$expected_tree" -- src tests || { echo "unexpected cooperative source edits in $SOURCE" >&2; exit 1; }
@@ -91,7 +96,26 @@ node "$HERE/qualify.mjs" stdio "$WORK/stdin-probe.mjs"
 # Generate C with the pinned native stage1 bootstrap, also used by the release recipe.
 bash "$PRODUCER/scripts/build.sh" cgen
 cmake --build "$BUILD" --parallel "$JOBS" --target leancpp leanshell leanmain
-CGEN="$BASE/cgen"
+# The release and private compilers share bootstrap C except for the cooperative FileWorker.
+# Keep each source tree and its symbol table independent, including across retries.
+CGEN="$WORK/cgen"
+python3 - "$BASE" "$CGEN" <<'PYTHON'
+from pathlib import Path
+import sys
+
+base, candidate = map(Path, sys.argv[1:])
+for module in (base / "modules.txt").read_text().splitlines():
+    target = candidate / (module + ".c")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if module != "Lean/Server/FileWorker" and not target.is_symlink():
+        target.symlink_to(base / "cgen" / (module + ".c"))
+PYTHON
+file_worker="$CGEN/Lean/Server/FileWorker.c"
+if [[ ! -s "$file_worker" || "$HERE/lsp.patch" -nt "$file_worker" ]]; then
+  (cd "$SOURCE/src" && LEAN_PATH="$bootstrap/lib/lean" "$bootstrap/bin/lean" -j1 -R . \
+    -Dinterpreter.prefer_native=false -c "$file_worker.tmp" Lean/Server/FileWorker.lean)
+  mv "$file_worker.tmp" "$file_worker"
+fi
 OBJ="$WORK/objects"
 mkdir -p "$OBJ" "$WORK/dist"
 compile() {
