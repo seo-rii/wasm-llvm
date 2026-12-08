@@ -108,3 +108,40 @@ module. The page must be cross-origin isolated (SharedArrayBuffer). Before `call
 The pool holds four pthreads; `-j1` keeps the task manager within it. Importing `Init` grows linear
 memory to about 370 MiB, and a run of a small program takes 2-3 seconds in Node. Elaboration
 messages are printed to stdout as `<file>:<line>:<column>: <severity>: <message>`.
+
+## Cooperative private-memory candidate
+
+The optional producer in `cooperative/` uses the same Lean 4.34.1, libuv and Emscripten 6.0.0
+pins. Its scheduler keeps Lean's promises, dependency lists, priority queues and cancellation
+state on one worker. The shell runs on the worker’s linker-configured stack. A blocked `Task.get` or `IO.waitAny` runs ready tasks on that worker.
+Waiting with an empty ready queue or blocking inside a synchronous task callback reports a runtime error. Background OS threads and event-loop
+I/O require separate scheduling support.
+
+With the pinned Emscripten SDK activated, build the runtime and run its Wasm probe:
+
+```sh
+bash producer/lean-browser/cooperative/build.sh runtime
+node producer/lean-browser/cooperative/browser.mjs out/lean-browser-work/cooperative
+```
+
+The probe hides `SharedArrayBuffer`, checks the instantiated Wasm memory is an `ArrayBuffer`,
+and exercises promise resolution, task map/bind, nested waits and `IO.waitAny`. The runtime
+stage can reuse an existing Git checkout containing the pinned Lean revision through
+`WASM_LLVM_LEAN_GIT_SOURCE`. It needs neither a native bootstrap nor the full Lean standard library.
+
+The full frontend build also needs the pinned native bootstrap (580,432,872 bytes downloaded,
+3,068,313,425 bytes of extracted files), generated C for 2,356 modules, their Wasm objects
+and linker scratch space. On a build host with space for those inputs and the SDK, run:
+
+```sh
+bash producer/lean-browser/cooperative/build.sh frontend
+```
+
+The frontend stage generates C with the pinned native release, compiles every module without
+`-pthread`, and links the frontend and IR interpreter. It loads the published wasm32 `Init`
+library, elaborates and runs a UTF-8 stdin program and a promise/task program, and checks
+source diagnostics. `WASM_LLVM_LEAN_WORK_DIR` holds the native bootstrap and generated C.
+`WASM_LLVM_LEAN_COOPERATIVE_DIR` overrides the candidate output (default
+`$WASM_LLVM_LEAN_WORK_DIR/cooperative`). Runtime-probe success covers the C++ scheduler.
+The demo and published artifact still use the pthread profile pending full frontend and browser
+qualification, including interactive stdin and language-server requests.

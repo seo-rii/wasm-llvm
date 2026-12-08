@@ -1,0 +1,110 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 6ecb1fc..4c27483 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -177,8 +177,7 @@ if(CMAKE_SYSTEM_NAME MATCHES "Emscripten")
+
+   # From https://emscripten.org/docs/compiling/WebAssembly.html#backends:
+   # > The simple and safe thing is to pass all -s flags at both compile and link time.
+-  set(EMSCRIPTEN_SETTINGS "-s ALLOW_MEMORY_GROWTH=1 -fwasm-exceptions -pthread")
+-  string(APPEND LEANC_EXTRA_CC_FLAGS " -pthread")
++  set(EMSCRIPTEN_SETTINGS "-s ALLOW_MEMORY_GROWTH=1 -fwasm-exceptions")
+   string(APPEND LEAN_EXTRA_CXX_FLAGS " -D LEAN_EMSCRIPTEN ${EMSCRIPTEN_SETTINGS}")
+   string(APPEND LEAN_EXTRA_LINKER_FLAGS " ${EMSCRIPTEN_SETTINGS}")
+ endif()
+@@ -663,7 +662,7 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")
+ endif()
+ # Linux ignores undefined symbols in shared libraries by default
+
+-if(MULTI_THREAD AND NOT MSVC AND NOT CMAKE_SYSTEM_NAME MATCHES "Darwin")
++if(MULTI_THREAD AND NOT MSVC AND NOT CMAKE_SYSTEM_NAME MATCHES "Darwin" AND NOT EMSCRIPTEN)
+   string(APPEND LEAN_EXTRA_LINKER_FLAGS " -pthread")
+ endif()
+
+diff --git a/src/runtime/object.cpp b/src/runtime/object.cpp
+index 9a8b4c5..13f0d05 100644
+--- a/src/runtime/object.cpp
++++ b/src/runtime/object.cpp
+@@ -805,18 +805,18 @@ class task_manager {
+             run_task(lock, t);
+             return;
+         }
+-        if (prio > LEAN_MAX_PRIO) {
+-            spawn_dedicated_worker(t);
+-            return;
+-        }
++        // All runnable tasks share one executor, including dedicated-priority tasks.
++        prio = std::min(prio, static_cast<unsigned>(LEAN_MAX_PRIO));
+         if (prio > m_max_prio)
+             m_max_prio = prio;
+         m_queues[prio].push_back(t);
+         m_queues_size++;
+-        if (!m_idle_std_workers && m_std_workers.size() < m_max_std_workers)
+-            spawn_worker();
+-        else
+-            m_queue_cv.notify_one();
++    }
++
++    void run_next_task(unique_lock<mutex> & lock) {
++        if (!m_queues_size)
++            lean_internal_panic("Lean task is blocked with no runnable tasks on this worker");
++        run_task(lock, dequeue());
+     }
+
+     void deactivate_task_core(unique_lock<mutex> & lock, lean_task_object * t) {
+@@ -1039,22 +1039,11 @@ public:
+         unique_lock<mutex> lock(m_mutex);
+         if (t->m_value)
+             return;
+-        // see `Task.get`
+-        bool in_pool = g_current_task_object && g_current_task_object->m_imp.load(std::memory_order_relaxed)->m_prio <= LEAN_MAX_PRIO;
+         if (g_current_task_object && g_current_task_object->m_imp.load(std::memory_order_relaxed)->m_prio == LEAN_SYNC_PRIO) {
+-            lean_panic("`Task.get` called from a `(sync := true)` task");
+-        }
+-        if (in_pool) {
+-            m_max_std_workers++;
+-            if (m_idle_std_workers == 0)
+-                spawn_worker();
+-            else
+-                m_queue_cv.notify_one();
+-        }
+-        m_task_finished_cv.wait(lock, [&]() { return t->m_value != nullptr; });
+-        if (in_pool) {
+-            m_max_std_workers--;
++            lean_internal_panic("`Task.get` called from a `(sync := true)` task");
+         }
++        while (!t->m_value)
++            run_next_task(lock);
+     }
+
+     object * wait_any(object * task_list) {
+@@ -1064,7 +1053,7 @@ public:
+         while (true) {
+             if (object * t = wait_any_check(task_list))
+                 return t;
+-            m_task_finished_cv.wait(lock);
++            run_next_task(lock);
+         }
+     }
+
+diff --git a/src/runtime/thread.cpp b/src/runtime/thread.cpp
+index d4b50d3..2b64c24 100644
+--- a/src/runtime/thread.cpp
++++ b/src/runtime/thread.cpp
+@@ -180,14 +180,8 @@ LEAN_EXPORT void set_thread_stack_size_from_env() {
+ }
+
+ LEAN_EXPORT void run_with_thread_stack(std::function<void()> const & fn) {
+-    const char * use_thread_env = std::getenv("LEAN_MAIN_USE_THREAD");
+-    if (use_thread_env && std::strcmp(use_thread_env, "0") == 0) {
+-        fn();
+-    } else {
+-        // Start new thread to use given/default stack size
+-        lthread t(fn);
+-        t.join();
+-    }
++    // The private Wasm module already has a dedicated worker and a linker-sized stack.
++    fn();
+ }
+
+ extern "C" LEAN_EXPORT lean_object * lean_run_main(lean_object * (*main_fn)(int, char **), int argc, char ** argv) {
