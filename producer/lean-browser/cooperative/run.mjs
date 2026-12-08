@@ -19,6 +19,9 @@ export async function runLean(artifacts, { source, stdin = '', args = [], readSt
 		printErr: (line) => (stderr += `${line}\n`),
 		onExit: (status) => (exitCode = status)
 	});
+	// The Node shell selects its host cwd at startup, including when the build lives outside
+	// its /home and /tmp NODEFS mounts. Provide that directory in the private filesystem.
+	if (typeof process !== 'undefined' && process.versions?.node) lean.FS.mkdirTree(process.cwd());
 	// `IO.appPath` reports /lean/bin/lean; Lean resolves its library relative to that directory.
 	lean.FS.mkdirTree('/lean/bin');
 	for (const file of artifacts.library) {
