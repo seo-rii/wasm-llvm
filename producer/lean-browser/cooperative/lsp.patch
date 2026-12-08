@@ -1,0 +1,88 @@
+diff --git a/src/Lean/Server/FileWorker.lean b/src/Lean/Server/FileWorker.lean
+index cf8058a..4a62150 100644
+--- a/src/Lean/Server/FileWorker.lean
++++ b/src/Lean/Server/FileWorker.lean
+@@ -923,9 +923,34 @@ section MessageHandling
+ 
+ end MessageHandling
+ 
++/-- Finish queued elaboration and output callbacks before suspending on the next LSP read. -/
++@[extern "lean_browser_drain_tasks"]
++private opaque drainBrowserTasks : BaseIO Unit
++
++/-- Poll refresh deadlines from the document worker event loop. A perpetual sleep task would
++consume the sole browser executor and prevent both editing and elaboration. -/
++private def refreshBrowserHandlers (ctx : WorkerContext) : IO Unit := do
++  let now ← IO.monoMsNow
++  for (method, refreshMethod, interval) in ← partialLspRequestHandlerMethods do
++    let due ← ctx.modifyGetPartialHandler method fun h => Id.run do
++      let some info := h.pendingRefreshInfo? | return (false, h)
++      if info.successiveRefreshAttempts >= 10 then
++        return (false, { h with pendingRefreshInfo? := none })
++      if h.requestsInFlight > 0 || now - info.lastRefreshTimestamp < interval then
++        return (false, h)
++      return (true, { h with pendingRefreshInfo? := some {
++        lastRefreshTimestamp := now
++        successiveRefreshAttempts := info.successiveRefreshAttempts + 1
++      } })
++    if due then
++      discard <| sendServerRequest (Option Nat) (Option Nat) ctx refreshMethod none
++
+ section MainLoop
+   variable (hIn : FS.Stream) in
+   partial def mainLoop : WorkerM Unit := do
++    drainBrowserTasks
++    refreshBrowserHandlers (← read)
++    drainBrowserTasks
+     let mut st ← get
+     let msg ← hIn.readLspMessage
+     let filterFinishedTasks (acc : PendingRequestMap) (id : RequestID) (task : ServerTask (Except IO.Error Unit))
+@@ -951,6 +976,7 @@ section MainLoop
+     | Message.request id method (some params) =>
+       handleRequest id method (toJson params)
+       mainLoop
++    | Message.notification "$/lean/browserTick" _ => mainLoop
+     | Message.notification "exit" none =>
+       return
+     | Message.notification method (some params) =>
+@@ -1059,10 +1085,7 @@ def initAndRunWorker (i o e : FS.Stream) (opts : Options) : IO Unit := do
+     throw err
+   StateRefT'.run' (s := st) <| ReaderT.run (r := ctx) do
+     try
+-      let refreshTasks ← runRefreshTasks
+       mainLoop i
+-      for refreshTask in refreshTasks do
+-        refreshTask.cancel
+     catch err =>
+       let st ← get
+       writeErrorDiag st.doc.meta err
+diff --git a/src/runtime/object.cpp b/src/runtime/object.cpp
+index 13f0d05..0d94510 100644
+--- a/src/runtime/object.cpp
++++ b/src/runtime/object.cpp
+@@ -1033,6 +1033,12 @@ public:
+         t1->m_imp.load(std::memory_order_relaxed)->m_head_dep = t2;
+     }
+ 
++    void drain_ready() {
++        unique_lock<mutex> lock(m_mutex);
++        while (m_queues_size)
++            run_next_task(lock);
++    }
++
+     void wait_for(lean_task_object * t) {
+         if (t->m_value)
+             return;
+@@ -1099,6 +1105,12 @@ public:
+ 
+ static task_manager * g_task_manager = nullptr;
+ 
++extern "C" LEAN_EXPORT lean_object * lean_browser_drain_tasks() {
++    if (g_task_manager)
++        g_task_manager->drain_ready();
++    return lean_box(0);
++}
++
+ extern "C" LEAN_EXPORT void lean_init_task_manager_using(unsigned num_workers) {
+     lean_assert(g_task_manager == nullptr);
+ #if defined(LEAN_MULTI_THREAD)

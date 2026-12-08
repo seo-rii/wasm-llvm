@@ -369,6 +369,21 @@ modules, and checks the sysroot and MemFS payloads. `prepare:clang-release` writ
 hosted bundle to `out/clang-browser` by default, including `runtime-manifest.v1.json` and
 `runtime-build.json` for consumers.
 
+The Clang and LLD commands use ordinary Preview 1 imports and unshared memory. For interactive
+stdin, the host can suspend `fd_read` with `WebAssembly.Suspending` and invoke the command's
+`_start` export with `WebAssembly.promising`. No special compiler flags are needed for this ABI.
+The repository test suite runs the packaged Clang preprocessor in a Chromium worker on a page
+without isolation headers. The test sends two chunks of C source and EOF in response to read
+requests and checks the preprocessed output. To run it against a candidate `clang.zip`:
+
+```sh
+pnpm exec playwright-core install chromium
+WASM_LLVM_CLANG_ARTIFACT_DIR=/path/to/candidate node --test test/clang-jspi-browser.test.mjs
+```
+
+The shipped clangd language server and LLDB/WAMR debugger use pthread builds with shared memory
+and require an isolated page.
+
 
 Packaging and release preparation validate inputs before writing a unique staging directory.
 Release preparation uses the same verifier and publishes the verified byte snapshot; it cannot
@@ -384,3 +399,20 @@ the previous output is under that directory's `previous/`. Stop competing writer
 paths before restoring the previous directory or removing stale locks. Do not serve this mutable
 assembly path directly: upload a completed version to immutable hosting and switch its deployment
 pointer using the deployment system. Building and publishing remain separate operations.
+
+### Non-isolated clangd
+
+The shipped LLVM 22 clangd can serve JSON-RPC on a single worker with ordinary
+Wasm memory. The digest-bound adapter in `scripts/clangd-single-thread.mjs`
+changes the memory import to private, disables Emscripten's pthread pool and
+mailbox wait, and connects JSPI to the existing stdin import and main export.
+It also supports the release's Asyncify stdin on engines without JSPI. Run
+`node --test test/clangd-single-thread-browser.test.mjs` from the repository
+root with Chromium installed to exercise both modes.
+
+Start this profile with `--sync --background-index=false --compile_args_from=lsp`.
+The final option selects clangd's LSP compile-command overlay. Its filesystem
+compilation database starts a broadcast thread even when request processing
+is synchronous. Workspace headers and per-file flags from `.clangd` work in
+both profiles. After the shutdown response, handle LSP exit by closing the
+dedicated worker. Upstream CLI shutdown launches a detached watchdog thread.

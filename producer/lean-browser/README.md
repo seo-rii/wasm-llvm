@@ -95,7 +95,7 @@ The checked-in receipt records a `same-byte-repackage` requalification: current 
 Node acceptance were rerun on the existing compiler/library bytes, all asset hashes stayed equal,
 and the entire original receipt is retained. This is not evidence of a clean compiler rebuild.
 
-## Consumer contract
+## Pthread consumer contract
 
 Create a fresh module instance per run with `noInitialRun: true`, the decoded `wasmBinary`, and,
 in a browser, `mainScriptUrlOrBlob` pointing at the `lean.mjs` URL so pthread Workers load the same
@@ -108,3 +108,65 @@ module. The page must be cross-origin isolated (SharedArrayBuffer). Before `call
 The pool holds four pthreads; `-j1` keeps the task manager within it. Importing `Init` grows linear
 memory to about 370 MiB, and a run of a small program takes 2-3 seconds in Node. Elaboration
 messages are printed to stdout as `<file>:<line>:<column>: <severity>: <message>`.
+
+## Cooperative private-memory compiler
+
+The producer in `cooperative/` uses the same Lean 4.34.1, libuv and Emscripten 6.0.0
+pins. Its scheduler keeps Lean's promises, dependency lists, priority queues and cancellation
+state on one worker. The shell runs on the worker’s linker-configured stack. A blocked `Task.get`
+or `IO.waitAny` runs ready tasks on that worker. A wait with an empty ready queue or a block
+inside a synchronous task callback reports a runtime error. The FileWorker drains runnable
+elaboration and output tasks before each LSP read. The host can schedule
+`$/lean/browserTick` notifications to process expired refresh deadlines while the document is idle.
+
+With the pinned Emscripten SDK activated, build the runtime and run its Wasm probe:
+
+```sh
+bash producer/lean-browser/cooperative/build.sh runtime
+node producer/lean-browser/cooperative/browser.mjs out/lean-browser-work/cooperative
+```
+
+The probe hides `SharedArrayBuffer`, checks the instantiated Wasm memory is an `ArrayBuffer`,
+and exercises promise resolution, task map/bind, nested waits and `IO.waitAny`. The runtime
+stage can reuse an existing Git checkout containing the pinned Lean revision through
+`WASM_LLVM_LEAN_GIT_SOURCE`. It needs neither a native bootstrap nor the full Lean standard library.
+
+The stdio probe also uses the native bootstrap to compile `Init.System.IOError` for wasm32.
+It links the original `IO.FS.Handle.getLine` implementation to the JSPI `fd_read` adapter.
+An ordinary Chromium worker prints a prompt, waits for a UTF-8 message, reads EOF and exits.
+Hosts can set `Module.readStdin(capacity)` to return a promise of at most `capacity` bytes,
+with an empty byte array for EOF. Regular files still use the Emscripten filesystem.
+
+```sh
+bash producer/lean-browser/cooperative/build.sh stdio
+node producer/lean-browser/cooperative/interactive-browser.mjs stdio out/lean-browser-work/cooperative
+```
+
+The full frontend build also needs the pinned native bootstrap (580,432,872 bytes downloaded,
+3,068,313,425 bytes of extracted files), generated C for 2,356 modules, their Wasm objects
+and linker scratch space. On a build host with space for those inputs and the SDK, run:
+
+```sh
+bash producer/lean-browser/cooperative/build.sh frontend
+node producer/lean-browser/cooperative/package.mjs out/lean-browser-work/cooperative
+node producer/lean-browser/cooperative/package.mjs --verify artifacts/lean-browser-cooperative
+```
+
+The frontend stage generates C with the pinned native release, compiles every module without
+`-pthread`, and links the frontend and IR interpreter. It loads the published wasm32 `Init`
+library, elaborates and runs a UTF-8 stdin program and a promise/task program, and checks
+source diagnostics. `WASM_LLVM_LEAN_WORK_DIR` holds the native bootstrap and generated C.
+`WASM_LLVM_LEAN_COOPERATIVE_DIR` overrides the compiler work directory (default
+`$WASM_LLVM_LEAN_WORK_DIR/cooperative`).
+
+The package command snapshots the built compiler and runs the published wasm32 `Init` library
+against those bytes. Node checks execution, diagnostics, tasks and delayed input. A dedicated
+worker on an ordinary Chromium page reads UTF-8 and EOF using an imported private Wasm memory.
+After both checks pass, the command writes `lean.mjs`, `lean.wasm.gz` and
+`producer-receipt.json` into `artifacts/lean-browser-cooperative/`. The receipt pins the recipe,
+the base library receipt, the compressed and decoded compiler bytes, and the recorded results.
+
+For this profile the host supplies an unshared `WebAssembly.Memory` with 4,096 initial pages
+and a configured maximum of up to 65,536 pages. Supply an async `Module.readStdin(capacity)`,
+install the wasm32 library and call `await module.callMain(args)`. The same module supports
+`--run`, the original `--server` watchdog initialization and per-document `--worker` processes.

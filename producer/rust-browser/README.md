@@ -64,6 +64,26 @@ The producer retains its development build channel because the browser consumer 
 compiler options; the source release tag alone does not make the browser artifact a stable-channel
 Rust distribution.
 
+## Cooperative browser compiler
+
+The private profile runs the released 1.99.0 compiler on an ordinary JSPI-capable browser
+Worker. Rebuild it from the receipt-pinned compiler distributed with wasm-idle:
+
+```sh
+producer/rust-browser/cooperative/build.sh \
+  /path/to/wasm-idle/static/wasm-rust/runtime/rustc/rustc.wasm.gz \
+  out/rustc-private.wasm.gz
+```
+
+The transformer makes the imported 32-bit linear memory private. At ten atomic wait sites
+and 45 notification sites it calls the host with the effective-address operands, timeout or
+wake count, and the original instruction offset. The `cooperative.wait32`,
+`cooperative.wait64` and `cooperative.notify` imports return the Wasm atomic wait result or
+the number woken. Each real `wasi_thread_start` runs in a separate instance with its own
+globals, the same private memory and the same filesystem. Waiting suspends that Wasm stack
+through JSPI so another helper can run. The browser host terminates the Worker to cancel the
+compilation. The build checks the input, output module, and gzip digests.
+
 ## Native release target baseline
 
 On 2026-10-28 the official Linux x86_64 Rust 1.99.1 compiler and its matching
