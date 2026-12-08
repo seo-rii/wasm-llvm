@@ -202,3 +202,26 @@ stdout=ok
 
 This producer deliberately does not promise optimized-code debugging,
 wasm64, guest wasm threads, expression evaluation, or native/AOT execution.
+
+## Private-memory JSPI debugger
+
+The private product runs the classic interpreter and its RSP control pthread in
+one browser Worker. Every pthread owns an Emscripten instance, stack and TLS.
+The instances share an ordinary WebAssembly memory and a mounted filesystem.
+JSPI suspends futex waits, GDB reads and guest stdin. During a long-running guest
+the interpreter yields once per 4096 loop entries so a debugger interrupt can
+reach the control thread. The interpreter is defined function 68 in the pinned
+binary. The producer checks the input hashes before using that index or the
+minified Emscripten ABI.
+
+Run `node producer/wamr-browser/cooperative/build.mjs` to generate the inert
+factory `wamr-private.js.bin`, the interpreter `wamr-private.wasm.gz` and their
+receipt in `out/wamr-private-release`. The optional first argument selects the
+output directory. The second selects an already-built `wasm-private-atomics`
+executable. The expected product hashes are in `cooperative/receipt.json`.
+
+The wasm-idle target worker gives WAMR a dedicated duplex MessagePort for RSP
+and another port for stdin. It delivers stdout and stderr as UTF-8 output
+events. Run `node scripts/probe-private-wamr.mjs` in wasm-idle to verify RSP
+capabilities, breakpoints, single stepping, delayed WASI input, exit notifications
+and interruption of a running guest in ordinary Chromium.
