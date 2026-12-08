@@ -22,6 +22,22 @@ debug-manifest.json
 lldb-browser.receipt.json
 ```
 
+## Private-memory JSPI profile
+
+The cooperative build runs LLDB's native DAP loop and helper threads on a single
+browser worker. Each helper instantiates the same module with its own TLS and
+stack. The instances share an ordinary WebAssembly memory inside that worker.
+Futex waits and the LLDB transport imports suspend through JSPI. DAP to the UI
+and RSP to the WAMR worker use separate message ports.
+
+Run `cooperative/build.sh LEGACY_DEBUG_ASSETS OUTPUT` from this directory. Use the
+LLDB assets from the wasm-idle debug release pinned to wasm-llvm commit
+`8abaac1bf647b8afcf14839cb479fa845abc6c34`. Both the upstream release and the
+resulting glue and compressed module are verified by digest. The private host
+loads `lldb-private.js.bin` and `lldb-private.wasm.gz` lazily and creates fresh
+worker-local memory for each session. The WAMR peer and its loop-interrupt
+qualification are in `producer/wamr-browser/cooperative`.
+
 ## Architecture
 
 The worker keeps DAP and target traffic separate:
