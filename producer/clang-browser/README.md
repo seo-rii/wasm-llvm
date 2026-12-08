@@ -369,6 +369,21 @@ modules, and checks the sysroot and MemFS payloads. `prepare:clang-release` writ
 hosted bundle to `out/clang-browser` by default, including `runtime-manifest.v1.json` and
 `runtime-build.json` for consumers.
 
+The Clang and LLD commands use ordinary Preview 1 imports and unshared memory. For interactive
+stdin, the host can suspend `fd_read` with `WebAssembly.Suspending` and invoke the command's
+`_start` export with `WebAssembly.promising`. No special compiler flags are needed for this ABI.
+The repository test suite runs the packaged Clang preprocessor in a Chromium worker on a page
+without isolation headers. The test sends two chunks of C source and EOF in response to read
+requests and checks the preprocessed output. To run it against a candidate `clang.zip`:
+
+```sh
+pnpm exec playwright-core install chromium
+WASM_LLVM_CLANG_ARTIFACT_DIR=/path/to/candidate node --test test/clang-jspi-browser.test.mjs
+```
+
+The shipped clangd language server and LLDB/WAMR debugger use pthread builds with shared memory
+and require an isolated page.
+
 
 Packaging and release preparation validate inputs before writing a unique staging directory.
 Release preparation uses the same verifier and publishes the verified byte snapshot; it cannot
