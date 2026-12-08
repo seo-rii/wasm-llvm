@@ -399,3 +399,20 @@ the previous output is under that directory's `previous/`. Stop competing writer
 paths before restoring the previous directory or removing stale locks. Do not serve this mutable
 assembly path directly: upload a completed version to immutable hosting and switch its deployment
 pointer using the deployment system. Building and publishing remain separate operations.
+
+### Non-isolated clangd
+
+The shipped LLVM 22 clangd can serve JSON-RPC on a single worker with ordinary
+Wasm memory. The digest-bound adapter in `scripts/clangd-single-thread.ts`
+changes the memory import to private, disables Emscripten's pthread pool and
+mailbox wait, and connects JSPI to the existing stdin import and main export.
+It also supports the release's Asyncify stdin on engines without JSPI. Run
+`node --test test/clangd-single-thread-browser.test.mjs` from the repository
+root with Chromium installed to exercise both modes.
+
+Start this profile with `--sync --background-index=false --compile_args_from=lsp`.
+The final option selects clangd's LSP compile-command overlay. Its filesystem
+compilation database starts a broadcast thread even when request processing
+is synchronous. Workspace headers and per-file flags from `.clangd` work in
+both profiles. After the shutdown response, handle LSP exit by closing the
+dedicated worker. Upstream CLI shutdown launches a detached watchdog thread.
