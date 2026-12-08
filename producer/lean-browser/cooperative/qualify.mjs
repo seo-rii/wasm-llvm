@@ -18,9 +18,13 @@ const compiled = await WebAssembly.compile(wasm);
 const { default: createLean } = await import(moduleUrl.href);
 const lines = [];
 let probeReads = 0;
-const memory = mode === 'runtime' ? undefined : new WebAssembly.Memory({
-	initial: mode === 'stdio' ? 256 : 4096, maximum: 16384
-});
+const memory =
+	mode === 'runtime'
+		? undefined
+		: new WebAssembly.Memory({
+				initial: mode === 'stdio' ? 256 : 4096,
+				maximum: 16384
+			});
 const module = await createLean({
 	wasmMemory: memory,
 	async readStdin(capacity) {
@@ -34,11 +38,17 @@ const module = await createLean({
 	print: (line) => lines.push(line),
 	instantiateWasm(imports, receiveInstance) {
 		const instance = new WebAssembly.Instance(compiled, imports);
-		const values = [...Object.values(instance.exports), ...Object.values(imports).flatMap(Object.values)];
+		const values = [
+			...Object.values(instance.exports),
+			...Object.values(imports).flatMap(Object.values)
+		];
 		const memories = [...new Set(values.filter((value) => value instanceof WebAssembly.Memory))];
 		assert.equal(memories.length, 1);
 		if (memory) assert.equal(memories[0], memory, 'the importer must enforce the memory limit');
-		assert.ok(memories[0].buffer instanceof ArrayBuffer, 'the Lean module must use private linear memory');
+		assert.ok(
+			memories[0].buffer instanceof ArrayBuffer,
+			'the Lean module must use private linear memory'
+		);
 		receiveInstance(instance, compiled);
 		return instance.exports;
 	}
@@ -59,7 +69,10 @@ if (mode === 'runtime') {
 	const { library } = await loadArtifacts(releaseDir);
 	const artifacts = { library, moduleUrl: moduleUrl.href, wasm };
 	const fixture = (name) => readFile(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
-	const valid = await runLean(artifacts, { source: await fixture('Main.lean'), stdin: '안녕\n1 2 -3 40\n' });
+	const valid = await runLean(artifacts, {
+		source: await fixture('Main.lean'),
+		stdin: '안녕\n1 2 -3 40\n'
+	});
 	assert.equal(valid.exitCode, 0, valid.stderr);
 	assert.equal(valid.stdout, 'Hello, 안녕!\nsum = 40\n');
 	const lines = [];
@@ -86,13 +99,26 @@ if (mode === 'runtime') {
 	const invalid = await runLean(artifacts, { source: await fixture('Invalid.lean') });
 	assert.equal(invalid.exitCode, 1);
 	assert.match(invalid.stdout + invalid.stderr, /^\/work\/Main\.lean:2:\d+: error/m);
-	const tasks = await runLean(artifacts, { source: `def main : IO Unit := do
+	const tasks = await runLean(artifacts, {
+		source: `def main : IO Unit := do
   let p ← IO.Promise.new
   let mapped := p.result!.map fun n => n + 1
   let _ ← IO.asTask (p.resolve (41 : Nat))
   IO.println mapped.get
-` });
+`
+	});
 	assert.equal(tasks.exitCode, 0, tasks.stdout + tasks.stderr);
 	assert.equal(tasks.stdout, '42\n');
-	console.log('Lean frontend passed private-memory stdin, diagnostics, and task checks');
+	console.log(
+		JSON.stringify({
+			engine: `node ${process.version}`,
+			program: { stdout: valid.stdout, exitCode: valid.exitCode },
+			diagnostic: {
+				exitCode: invalid.exitCode,
+				firstLine: (invalid.stdout + invalid.stderr).split('\n')[0]
+			},
+			interactive: { lines, reads, exitCode: interactive.exitCode },
+			tasks: tasks.stdout
+		})
+	);
 }

@@ -9,6 +9,7 @@ export async function runLean(artifacts, { source, stdin = '', args = [], readSt
 	const lean = await createLean({
 		noInitialRun: true,
 		wasmBinary: artifacts.wasm,
+		...artifacts.instantiation,
 		stdin: () => (inputOffset < input.length ? input[inputOffset++] : null),
 		...(readStdin ? { readStdin } : {}),
 		print: (line) => {
