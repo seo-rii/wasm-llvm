@@ -18,7 +18,7 @@ gzip -dc -- "$input" > "$scratch/original.wasm"
   cd "$scratch"
   echo 'b7b1dc0687115b3243e4e41b7dc24718178d4e75e1ccc975d4400a407627c493  original.wasm' | sha256sum -c
 )
-cargo run --quiet --locked --manifest-path "$source_dir/Cargo.toml" -- "$scratch/original.wasm" "$scratch/private.wasm"
+cargo run --quiet --locked --manifest-path "$source_dir/../../cooperative-wasm/Cargo.toml" -- "$scratch/original.wasm" "$scratch/private.wasm"
 (
   cd "$scratch"
   echo '08a4e56a2189162e872c41990e20892c7d8768330dbe7b6804ff7322cc7c8453  private.wasm' | sha256sum -c

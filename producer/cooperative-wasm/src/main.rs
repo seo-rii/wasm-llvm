@@ -6,12 +6,12 @@ use wasm_encoder::{
 use wasmparser as wp;
 type EncodeResult<T> = Result<T, Error<Infallible>>;
 #[derive(Default)]
-struct CooperativeCompiler {
+struct CooperativeModule {
     imported_functions: u32,
     types: u32,
     calls: [usize; 3],
 }
-impl Reencode for CooperativeCompiler {
+impl Reencode for CooperativeModule {
     type Error = Infallible;
     fn memory_type(&mut self, m: wp::MemoryType) -> EncodeResult<MemoryType> {
         // All helper instances use the same ordinary Memory in one Worker.
@@ -95,10 +95,10 @@ fn main() {
     assert_eq!(
         args.len(),
         3,
-        "usage: qualify-private-rustc INPUT.wasm OUTPUT.wasm"
+        "usage: wasm-private-atomics INPUT.wasm OUTPUT.wasm"
     );
     let input = std::fs::read(&args[1]).unwrap();
-    let mut transform = CooperativeCompiler::default();
+    let mut transform = CooperativeModule::default();
     let mut module = Module::new();
     transform
         .parse_core_module(&mut module, wp::Parser::new(0), &input)
