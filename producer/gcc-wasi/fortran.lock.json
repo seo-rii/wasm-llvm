@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "status": "experimental, unqualified",
+  "description": "GNU Fortran inputs layered on the locked GCC source of sources.lock.json; see docs/gcc-wasi-fortran-20261213.md",
+  "compilerPatches": [
+    {
+      "path": "patches/fortran-0001-matmul-blas-prototype.patch",
+      "sha256": "23f8bc5f404679b5a98f971ce1e09fa55a40fa8d2ae1f9ea4be8c77a22aa3646",
+      "purpose": "Declare the three trailing BLAS arguments of library MATMUL calls so WebAssembly call signatures match libgfortran's six-parameter definitions."
+    }
+  ],
+  "runtimePatches": [
+    {
+      "path": "patches/libgfortran-wasi-config.patch",
+      "sha256": "c20ef83fa3eac617449e022b7e522608a2c145b8ce53705455dfe677a09ed851",
+      "purpose": "Disable libcaf_shmem on WASI, emulate umask, name scratch files without mktemp, and flush units through atexit because the backend drops destructor functions."
+    }
+  ],
+  "targetHeaderPatches": [
+    {
+      "path": "patches/wasi-libc-inttypes-gcc.patch",
+      "sha256": "5091d969c6892da20f663b0bf24863685e2be4fb0ecd25018d669524bffd7652",
+      "purpose": "Define the Clang-predefined PRI/SCN length macros that wasi-libc's inttypes.h expands to, with identical wasm32 values, for GCC."
+    }
+  ],
+  "hostLibraries": "GMP 6.3.0, MPFR 4.2.1 and MPC 1.3.1 exactly as pinned in ../gcc-browser/sources.lock.json"
+}

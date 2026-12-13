@@ -1,0 +1,106 @@
+--- a/libgfortran/configure.ac
++++ b/libgfortran/configure.ac
+@@ -351,6 +351,11 @@
+   ], [
+   enable_caf_shmem=false
+   ])
++# WASI Preview 1 has no processes or shared memory; wasi-libc's pthread
++# stubs satisfy the probes above, but libcaf_shmem cannot work there.
++case "${host}" in
++  wasm32-*-wasi*) enable_caf_shmem=false ;;
++esac
+ # caf_shmem needs process-shared pthread primitives that are visible through
+ # the default pthread headers.  AX_PTHREAD already established the baseline
+ # pthread flags; this additional check only verifies that the specific
+--- a/libgfortran/configure
++++ b/libgfortran/configure
+@@ -18414,6 +18414,11 @@
+ ac_compiler_gnu=$ac_cv_c_compiler_gnu
+ 
+ 
++# WASI Preview 1 has no processes or shared memory; wasi-libc's pthread
++# stubs satisfy the probes above, but libcaf_shmem cannot work there.
++case "${host}" in
++  wasm32-*-wasi*) enable_caf_shmem=false ;;
++esac
+ # caf_shmem needs process-shared pthread primitives that are visible through
+ # the default pthread headers.  AX_PTHREAD already established the baseline
+ # pthread flags; this additional check only verifies that the specific
+--- a/libgfortran/intrinsics/umask.c
++++ b/libgfortran/intrinsics/umask.c
+@@ -31,6 +31,19 @@
+ #endif
+ 
+ 
++#ifndef HAVE_UMASK
++/* WASI Preview 1 has no file mode creation mask.  Keep the documented
++   set-and-return-previous behaviour for a process-local value only.  */
++static mode_t
++umask (mode_t mask)
++{
++  static mode_t current = 022;
++  mode_t previous = current;
++  current = mask & 0777;
++  return previous;
++}
++#endif
++
+ /* SUBROUTINE UMASK(MASK, OLD)
+    INTEGER, INTENT(IN) :: MASK
+    INTEGER, INTENT(OUT), OPTIONAL :: OLD  */
+--- a/libgfortran/io/unix.c
++++ b/libgfortran/io/unix.c
+@@ -1267,12 +1267,25 @@
+ 	    break;
+ 	}
+ 
++#ifdef __wasi__
++      /* wasi-libc provides neither mkstemp nor mktemp.  Fill the XXXXXX
++	 suffix from a per-process serial; O_EXCL below still rejects any
++	 existing file and the loop retries with another name.  */
++      {
++	static unsigned serial;
++	unsigned value = serial++;
++	char *suffix = template + strlen (template) - 6;
++	for (int i = 0; i < 6; i++, value /= 36)
++	  suffix[i] = "0123456789abcdefghijklmnopqrstuvwxyz"[value % 36];
++      }
++#else
+       if (!mktemp (template))
+       {
+ 	errno = EEXIST;
+ 	count++;
+ 	continue;
+       }
++#endif
+ 
+       TEMP_FAILURE_RETRY (fd = open (template, flags, S_IRUSR | S_IWUSR));
+     }
+--- a/libgfortran/runtime/main.c
++++ b/libgfortran/runtime/main.c
+@@ -59,6 +59,14 @@
+ }
+ 
+ 
++#if defined (__wasm32__) || defined (__wasm__)
++/* The GCC Wasm backend registers constructors but ignores destructor
++   functions (its TARGET_ASM_DESTRUCTOR is empty), so units would never be
++   flushed or closed at exit.  Register the same cleanup with atexit; WASI
++   libc runs atexit handlers both after main returns and from exit.  */
++static void cleanup (void);
++#endif
++
+ /* Initialize the runtime library.  */
+ 
+ static void __attribute__((constructor))
+@@ -74,6 +82,10 @@
+     set_fpu ();
+ 
+   init_compile_options ();
++
++#if defined (__wasm32__) || defined (__wasm__)
++  atexit (cleanup);
++#endif
+ }
+ 
+ 

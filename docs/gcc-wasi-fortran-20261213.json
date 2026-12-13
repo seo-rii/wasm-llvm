@@ -1,0 +1,540 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-13",
+  "status": "experimental-unqualified",
+  "nativeFortranBuild": {
+    "schemaVersion": 1,
+    "status": "experimental-unqualified",
+    "host": "native",
+    "target": "wasm32-wasi",
+    "languages": [
+      "c",
+      "fortran"
+    ],
+    "initialAllGccExitCode": 0,
+    "sourceLockSha256": "112744067248f1198e7f337cc1e9448701c4d3d72a190bb965f6029dd7a1a294",
+    "fortranLockSha256": "366e099dce8d50fd84cb630168eabd0d05c9392ffca701569aca7bb8b284c609",
+    "recipeSha256": "6d8ccf16ce7fa6cd83f2a12e9d307acabec89f5130d9728c15e2c6d4afb71082",
+    "gccCommit": "ac20dcd5f8c5ae858f9b2d9cdf4140c0738e5e27",
+    "fortranPatches": [
+      {
+        "path": "patches/fortran-0001-matmul-blas-prototype.patch",
+        "sha256": "23f8bc5f404679b5a98f971ce1e09fa55a40fa8d2ae1f9ea4be8c77a22aa3646",
+        "purpose": "Declare the three trailing BLAS arguments of library MATMUL calls so WebAssembly call signatures match libgfortran's six-parameter definitions."
+      }
+    ],
+    "trackedSourceDiffSha256": "15abe4a981cd97f2f8fea033f0393f8e929467aef69814c617e072c4fc61788a",
+    "tools": {
+      "cc1": {
+        "bytes": 25751176,
+        "sha256": "887ce90106db6eb0257be58ac1e42116f0b9edc5436197b68ed9ed35f1cb0a97"
+      },
+      "f951": {
+        "bytes": 26619048,
+        "sha256": "01f6907730fd5b5ae4d9c7f9b476fb4a9983d0e9960d1a03bdf443ef842878b3"
+      },
+      "xgcc": {
+        "bytes": 2538072,
+        "sha256": "13908229629368043a54abee32eef45bbb84cc53d43bc3f8b7a16104fe560377"
+      },
+      "gfortran": {
+        "bytes": 2538528,
+        "sha256": "9bd75b0076e7b27a65eea52ed5e4b19ccec839c69d38540140751457e0a77972"
+      }
+    }
+  },
+  "libgfortranBuild": {
+    "schemaVersion": 1,
+    "status": "built-unqualified",
+    "target": "wasm32-wasi",
+    "gccCommit": "ac20dcd5f8c5ae858f9b2d9cdf4140c0738e5e27",
+    "fortranLock": {
+      "bytes": 1349,
+      "sha256": "366e099dce8d50fd84cb630168eabd0d05c9392ffca701569aca7bb8b284c609"
+    },
+    "nativeFortranBuild": {
+      "bytes": 10857,
+      "sha256": "4d785b1aa99190e822eb7c6bbebfb5dbd3c65ba450778d3391a727f0140266b5"
+    },
+    "recipe": {
+      "bytes": 8732,
+      "sha256": "e1f05dc72df977c788e1cea6449b053bc92761f2a4d282fe9b4925fb2c4baca3"
+    },
+    "patches": {
+      "libgfortran-wasi-config.patch": {
+        "bytes": 3125,
+        "sha256": "c20ef83fa3eac617449e022b7e522608a2c145b8ce53705455dfe677a09ed851"
+      },
+      "wasi-libc-errno.patch": {
+        "bytes": 685,
+        "sha256": "a2a5927c52b3c31e9f53c2f969676aa64b491d41830d65755ef379a16ee86cf7"
+      },
+      "wasi-libc-inttypes-gcc.patch": {
+        "bytes": 3500,
+        "sha256": "5091d969c6892da20f663b0bf24863685e2be4fb0ecd25018d669524bffd7652"
+      }
+    },
+    "nativeCompiler": {
+      "cc1": {
+        "bytes": 25751176,
+        "sha256": "887ce90106db6eb0257be58ac1e42116f0b9edc5436197b68ed9ed35f1cb0a97"
+      },
+      "f951": {
+        "bytes": 26619048,
+        "sha256": "01f6907730fd5b5ae4d9c7f9b476fb4a9983d0e9960d1a03bdf443ef842878b3"
+      },
+      "xgcc": {
+        "bytes": 2538072,
+        "sha256": "13908229629368043a54abee32eef45bbb84cc53d43bc3f8b7a16104fe560377"
+      },
+      "gfortran": {
+        "bytes": 2538528,
+        "sha256": "9bd75b0076e7b27a65eea52ed5e4b19ccec839c69d38540140751457e0a77972"
+      }
+    },
+    "libraries": {
+      "libgfortran.a": {
+        "bytes": 3738802,
+        "sha256": "145a2963a603797a8ddeaab5806dd26ae3cf9dfdb512010f8bce91854c350b53"
+      }
+    },
+    "config": {
+      "bytes": 34096,
+      "sha256": "2dcae0ad228f12acacb918ec8bf9478eb98f31fcd0cad311b21d3426cbaf21f9"
+    },
+    "threads": false,
+    "quadmath": false,
+    "wasiEmulation": [
+      "signal",
+      "process-clocks",
+      "getpid"
+    ]
+  },
+  "browserFortranBuild": {
+    "schemaVersion": 1,
+    "kind": "gcc-wasi-browser-fortran-build",
+    "status": "experimental-unqualified",
+    "host": "wasm32-emscripten",
+    "target": "wasm32-wasi",
+    "bootstrap": {
+      "allGccBootstrapExitCode": 0,
+      "profile": "browser-fortran-frontend"
+    },
+    "nativeFortranBuild": {
+      "bytes": 10857,
+      "sha256": "4d785b1aa99190e822eb7c6bbebfb5dbd3c65ba450778d3391a727f0140266b5"
+    },
+    "fortranLock": {
+      "bytes": 1349,
+      "sha256": "366e099dce8d50fd84cb630168eabd0d05c9392ffca701569aca7bb8b284c609"
+    },
+    "recipe": {
+      "bytes": 6996,
+      "sha256": "16511109637551caf27451436a2c6655c6c02c025f27f912147bedc51a7b0249"
+    },
+    "hostDependencies": {
+      "gmp": {
+        "bytes": 715110,
+        "sha256": "567ff7d803047055645666b3b62d99f4bcfb0e775a7c02a2ab356e74c40380c9"
+      },
+      "mpfr": {
+        "bytes": 645800,
+        "sha256": "1373b46fa970dd58d874add5e7d02d6b6450de1953b86f1ebc9484822a4b02e5"
+      },
+      "mpc": {
+        "bytes": 145542,
+        "sha256": "1265976143d539a2aac679f80d5bbd7f972cdc5b1352a880c513e945266e13d2"
+      }
+    },
+    "files": {
+      "f951.mjs": {
+        "bytes": 137116,
+        "sha256": "a577c1420b212df55d5541209dd3792a04121184ac4fdd34d4657165efb94b47"
+      },
+      "f951.wasm": {
+        "bytes": 16464319,
+        "sha256": "5d3f56c53c9d357b799a40b47058ea9dd2e65d2f6fa031e30ec4fb9f4dd5e7b3"
+      }
+    }
+  },
+  "nativeExecution": {
+    "schemaVersion": 1,
+    "status": "passed",
+    "node": "v22.23.5",
+    "nativeFortranBuild": "4d785b1aa99190e822eb7c6bbebfb5dbd3c65ba450778d3391a727f0140266b5",
+    "libgfortran": {
+      "bytes": 3738802,
+      "sha256": "145a2963a603797a8ddeaab5806dd26ae3cf9dfdb512010f8bce91854c350b53"
+    },
+    "results": [
+      {
+        "name": "sum-one-per-line",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 696333,
+        "sha256": "dac4463f9189192b6e636abd1fb64a331ebcebe86a92ee9993f1a5039c73a6c8",
+        "exitCode": 0,
+        "stdout": "102\n",
+        "passed": true
+      },
+      {
+        "name": "sum-one-per-line",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 696179,
+        "sha256": "d07eeb870da9ac7aaa12f7d19869faa699190a22df7e4c86457b33ad7e02e963",
+        "exitCode": 0,
+        "stdout": "102\n",
+        "passed": true
+      },
+      {
+        "name": "sum-records",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 696333,
+        "sha256": "dac4463f9189192b6e636abd1fb64a331ebcebe86a92ee9993f1a5039c73a6c8",
+        "exitCode": 0,
+        "stdout": "110\n",
+        "passed": true
+      },
+      {
+        "name": "sum-records",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 696179,
+        "sha256": "d07eeb870da9ac7aaa12f7d19869faa699190a22df7e4c86457b33ad7e02e963",
+        "exitCode": 0,
+        "stdout": "110\n",
+        "passed": true
+      },
+      {
+        "name": "sum-empty",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 696333,
+        "sha256": "dac4463f9189192b6e636abd1fb64a331ebcebe86a92ee9993f1a5039c73a6c8",
+        "exitCode": 0,
+        "stdout": "0\n",
+        "passed": true
+      },
+      {
+        "name": "sum-empty",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 696179,
+        "sha256": "d07eeb870da9ac7aaa12f7d19869faa699190a22df7e4c86457b33ad7e02e963",
+        "exitCode": 0,
+        "stdout": "0\n",
+        "passed": true
+      },
+      {
+        "name": "stats",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 733426,
+        "sha256": "9e22f2ef292361d81e468d947a2a4531319a7ca30d25dd5840e35ca3f0ef6247",
+        "exitCode": 0,
+        "stdout": "n=5 mean=3.0000 sd= 1.41421E+00\n   1.0   2.0   3.0   4.0   5.0   2.0   4.0   6.0   8.0  10.0\n   66   78   90\n   78   93  108\n   90  108  126\n internal:042 T          14\npi=  3.141593\n",
+        "passed": true
+      },
+      {
+        "name": "stats",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 704618,
+        "sha256": "a5638f3aa5e511feef4756799a066c01e74cab92eb85e69355898b22c50e4e81",
+        "exitCode": 0,
+        "stdout": "n=5 mean=3.0000 sd= 1.41421E+00\n   1.0   2.0   3.0   4.0   5.0   2.0   4.0   6.0   8.0  10.0\n   66   78   90\n   78   93  108\n   90  108  126\n internal:042 T          14\npi=  3.141593\n",
+        "passed": true
+      },
+      {
+        "name": "kinds",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 701467,
+        "sha256": "68e19798e55016f461a4830a5c8e9c0ef6b5dea28231c9aa4e3e4548c8452d2e",
+        "exitCode": 0,
+        "stdout": "sqrt2_q=     1.414213562373095048801688724209698\nf=  1.5000000E+00\nbig=9223372036854775807\nabs(z)=   5.000\n[Fortran]\nindex=4\n list:           1   2.5000000000000000      T x\n",
+        "passed": true
+      },
+      {
+        "name": "kinds",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 697138,
+        "sha256": "8aad1fb927d9e31f103a29c16cd60d2b4544c737b9bb2394c89560da8628cbd5",
+        "exitCode": 0,
+        "stdout": "sqrt2_q=     1.414213562373095048801688724209698\nf=  1.5000000E+00\nbig=9223372036854775807\nabs(z)=   5.000\n[Fortran]\nindex=4\n list:           1   2.5000000000000000      T x\n",
+        "passed": true
+      },
+      {
+        "name": "broad",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 900273,
+        "sha256": "84dfe14afc6d62500da665e6faa054b6c6c9eee24e45da483cc536d1392d092c",
+        "exitCode": 0,
+        "stdout": "sorted?   5  3  8  1  9  2\nsum/prod/max/min 28 2160 9 1\nmaxloc/minloc/findloc 5 4 3\ncount/any/all 3 T F\nsum masked 22\npack   5  8  9\ncshift   8  1  9  2  5  3\neoshift   0  0  5  3  8  1\nspread   1  1  2  2\nunpack   7  0  7  0  7  0\nmatmul r8    10.00   14.00   14.00   20.00\nmatmul r4     7.00   10.00   15.00   22.00\nmatmul c8     0.00  -14.00    0.00  -20.00    0.00  -30.00    0.00  -44.00\ndot/norm2   30.000    5.477\nbits 8 8 8 6\nfib 6765\npoly    12.00    3.00\nselect type rect  10.00\ndeep copy   1  2  3 first\nstrings hello world!--- 13 7 4\ninternal 42:2.50 42\nwhere  10  6  0  2  0  4\nclock T\nrandom T\nmerge yes\n answer\n",
+        "passed": true
+      },
+      {
+        "name": "broad",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 821331,
+        "sha256": "5feffba538e8ee280adffd18e43605a41e1fab2a7c819f9eb16b05749836c482",
+        "exitCode": 0,
+        "stdout": "sorted?   5  3  8  1  9  2\nsum/prod/max/min 28 2160 9 1\nmaxloc/minloc/findloc 5 4 3\ncount/any/all 3 T F\nsum masked 22\npack   5  8  9\ncshift   8  1  9  2  5  3\neoshift   0  0  5  3  8  1\nspread   1  1  2  2\nunpack   7  0  7  0  7  0\nmatmul r8    10.00   14.00   14.00   20.00\nmatmul r4     7.00   10.00   15.00   22.00\nmatmul c8     0.00  -14.00    0.00  -20.00    0.00  -30.00    0.00  -44.00\ndot/norm2   30.000    5.477\nbits 8 8 8 6\nfib 6765\npoly    12.00    3.00\nselect type rect  10.00\ndeep copy   1  2  3 first\nstrings hello world!--- 13 7 4\ninternal 42:2.50 42\nwhere  10  6  0  2  0  4\nclock T\nrandom T\nmerge yes\n answer\n",
+        "passed": true
+      },
+      {
+        "name": "stop-code",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 698399,
+        "sha256": "9bccc63c018a9c14b31aca2ef9f88d1c2880a2d1670b7de41f330b4ca39b626e",
+        "exitCode": 3,
+        "stdout": "value: 5\n",
+        "stderr": "STOP 3\n",
+        "passed": true
+      },
+      {
+        "name": "stop-code",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 698135,
+        "sha256": "2b2fa2e9d26606891dd058605e81a2c51c16f168ac1bc2352b5be12249580342",
+        "exitCode": 3,
+        "stdout": "value: 5\n",
+        "stderr": "STOP 3\n",
+        "passed": true
+      },
+      {
+        "name": "bounds-check",
+        "optimization": "-O0",
+        "flags": [
+          "-O0",
+          "-fcheck=bounds"
+        ],
+        "bytes": 698506,
+        "sha256": "3ef5634862f045fc184090038f2c167f9028591ff252c2648ae0989dd11ef830",
+        "exitCode": 2,
+        "stdout": "",
+        "stderr": "At line 5 of file bounds.f90\nFortran runtime error: Index '5' of dimension 1 of array 'a' above upper bound of 3\n\nError termination. Backtrace:\n\nCould not print backtrace: no stack trace because unwind library not available\n",
+        "passed": true
+      },
+      {
+        "name": "bounds-check",
+        "optimization": "-O2",
+        "flags": [
+          "-O2",
+          "-fcheck=bounds"
+        ],
+        "bytes": 698305,
+        "sha256": "b29f53b40161fad67934c0d7d8681f0bee9e6538f758fc739c1dfd80f2949066",
+        "exitCode": 2,
+        "stdout": "",
+        "stderr": "At line 5 of file bounds.f90\nFortran runtime error: Index '5' of dimension 1 of array 'a' above upper bound of 3\n\nError termination. Backtrace:\n\nCould not print backtrace: no stack trace because unwind library not available\n",
+        "passed": true
+      },
+      {
+        "name": "bad-read",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 696169,
+        "sha256": "3846ee332e9387f12536e825f45cf77a7621792509ef14e73b2de6da1e18c6ff",
+        "exitCode": 2,
+        "stdout": "",
+        "stderr": "At line 3 of file badread.f90 (unit = 5, file = 'stdin')\nFortran runtime error: Bad integer for item 1 in list input\n\nError termination. Backtrace:\n\nCould not print backtrace: no stack trace because unwind library not available\n",
+        "passed": true
+      },
+      {
+        "name": "bad-read",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 696036,
+        "sha256": "ded3e9c1fcab83e3c8dd576b1de270f22036f6fb8321d5eb12ea6088d231b304",
+        "exitCode": 2,
+        "stdout": "",
+        "stderr": "At line 3 of file badread.f90 (unit = 5, file = 'stdin')\nFortran runtime error: Bad integer for item 1 in list input\n\nError termination. Backtrace:\n\nCould not print backtrace: no stack trace because unwind library not available\n",
+        "passed": true
+      },
+      {
+        "name": "matmul-library",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 720468,
+        "sha256": "2501e2b77f704eb575b0ac73b257e7991f8fc5aad032b7e6846821589d8716c4",
+        "exitCode": 0,
+        "stdout": "203.0 8080200.0\n",
+        "passed": true
+      },
+      {
+        "name": "matmul-library",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 718981,
+        "sha256": "caa7716fca8f2131b73815a782a75396e3597536736bd528309e4dda9961d218",
+        "exitCode": 0,
+        "stdout": "203.0 8080200.0\n",
+        "passed": true
+      },
+      {
+        "name": "module-separate-compilation",
+        "optimization": "-O0",
+        "flags": [
+          "-O0"
+        ],
+        "bytes": 694894,
+        "sha256": "cbefdacfdeaf4262f9af6680adcb160c36705f4d0de6640183a843c132cffdae",
+        "exitCode": 0,
+        "stdout": "  12.566\n",
+        "passed": true
+      },
+      {
+        "name": "module-separate-compilation",
+        "optimization": "-O2",
+        "flags": [
+          "-O2"
+        ],
+        "bytes": 694755,
+        "sha256": "4a797059f2e64cefb3f49d8687e0a42b3045a9109bb4a8f079681a6967252a54",
+        "exitCode": 0,
+        "stdout": "  12.566\n",
+        "passed": true
+      }
+    ]
+  },
+  "browserF951Execution": {
+    "schemaVersion": 1,
+    "node": "v22.23.5",
+    "status": "passed",
+    "f951": {
+      "mjs": "a577c1420b212df55d5541209dd3792a04121184ac4fdd34d4657165efb94b47",
+      "wasm": "5d3f56c53c9d357b799a40b47058ea9dd2e65d2f6fa031e30ec4fb9f4dd5e7b3",
+      "wasmBytes": 16464319
+    },
+    "results": [
+      {
+        "name": "sum",
+        "optimization": "-O0",
+        "f951ExitCode": 0,
+        "f951Seconds": 0.208137361,
+        "watSha256": "81a89592d242aeab01a0a2077db9be6b2268229a2a5628199ddbbfa8170888d7",
+        "nativeWatSha256": "197e1a7d9fe13d83c73e4f53c63bb3ec8d140f4da8d01f4e9b1ce6d927cad8af",
+        "identicalToNative": false,
+        "equivalentToNative": true,
+        "exitCode": 0,
+        "stdout": "102\n",
+        "nativeStdout": "102\n",
+        "passed": true
+      },
+      {
+        "name": "sum",
+        "optimization": "-O2",
+        "f951ExitCode": 0,
+        "f951Seconds": 0.441076173,
+        "watSha256": "fbd77b858e7bae1a7712d8fc1e25ec0d0bdcbd63f82cb8d47a4bac9db8b7ce40",
+        "nativeWatSha256": "89754c81b126f120196006ae779a89af9aa8777454572c22d3484b8fff25ed52",
+        "identicalToNative": false,
+        "equivalentToNative": true,
+        "exitCode": 0,
+        "stdout": "102\n",
+        "nativeStdout": "102\n",
+        "passed": true
+      },
+      {
+        "name": "stats",
+        "optimization": "-O0",
+        "f951ExitCode": 0,
+        "f951Seconds": 6.608799616000001,
+        "watSha256": "9983ec007c117e721fa9d993b9d9cd8631f248e1c5738440979e5bc521c668cd",
+        "nativeWatSha256": "50cebbb789c0aebcdeda3f83951e2c5c6e15da0f1479c0748f64fbe767167ec5",
+        "identicalToNative": false,
+        "equivalentToNative": true,
+        "exitCode": 0,
+        "stdout": "n=5 mean=3.0000 sd= 1.41421E+00\n   1.0   2.0   3.0   4.0   5.0   2.0   4.0   6.0   8.0  10.0\n   66   78   90\n   78   93  108\n   90  108  126\n internal:042 T          14\npi=  3.141593\n",
+        "nativeStdout": "n=5 mean=3.0000 sd= 1.41421E+00\n   1.0   2.0   3.0   4.0   5.0   2.0   4.0   6.0   8.0  10.0\n   66   78   90\n   78   93  108\n   90  108  126\n internal:042 T          14\npi=  3.141593\n",
+        "passed": true
+      },
+      {
+        "name": "stats",
+        "optimization": "-O2",
+        "f951ExitCode": 0,
+        "f951Seconds": 0.2378768030000001,
+        "watSha256": "6bd3d9fb43829f86dc1ba85f692a68ed23a1a741ea02ad56be90d9e6aa24c830",
+        "nativeWatSha256": "c46252d15cf65d27313f6e6df0c2f1cf842de6f817011e482efb0214ebf96951",
+        "identicalToNative": false,
+        "equivalentToNative": true,
+        "exitCode": 0,
+        "stdout": "n=5 mean=3.0000 sd= 1.41421E+00\n   1.0   2.0   3.0   4.0   5.0   2.0   4.0   6.0   8.0  10.0\n   66   78   90\n   78   93  108\n   90  108  126\n internal:042 T          14\npi=  3.141593\n",
+        "nativeStdout": "n=5 mean=3.0000 sd= 1.41421E+00\n   1.0   2.0   3.0   4.0   5.0   2.0   4.0   6.0   8.0  10.0\n   66   78   90\n   78   93  108\n   90  108  126\n internal:042 T          14\npi=  3.141593\n",
+        "passed": true
+      },
+      {
+        "name": "broad",
+        "optimization": "-O0",
+        "f951ExitCode": 0,
+        "f951Seconds": 0.6922237810000006,
+        "watSha256": "89b239f51e5dc8459bb5a1bf014b5dcea53abbaa906dc2cae5a2aee3130b8a09",
+        "nativeWatSha256": "5738ac332c521223d7817b1be1a79b465a5f9c303c777ed374cab2387f2d91f6",
+        "identicalToNative": false,
+        "equivalentToNative": true,
+        "exitCode": 0,
+        "stdout": "sorted?   5  3  8  1  9  2\nsum/prod/max/min 28 2160 9 1\nmaxloc/minloc/findloc 5 4 3\ncount/any/all 3 T F\nsum masked 22\npack   5  8  9\ncshift   8  1  9  2  5  3\neoshift   0  0  5  3  8  1\nspread   1  1  2  2\nunpack   7  0  7  0  7  0\nmatmul r8    10.00   14.00   14.00   20.00\nmatmul r4     7.00   10.00   15.00   22.00\nmatmul c8     0.00  -14.00    0.00  -20.00    0.00  -30.00    0.00  -44.00\ndot/norm2   30.000    5.477\nbits 8 8 8 6\nfib 6765\npoly    12.00    3.00\nselect type rect  10.00\ndeep copy   1  2  3 first\nstrings hello world!--- 13 7 4\ninternal 42:2.50 42\nwhere  10  6  0  2  0  4\nclock T\nrandom T\nmerge yes\n answer\n",
+        "nativeStdout": "sorted?   5  3  8  1  9  2\nsum/prod/max/min 28 2160 9 1\nmaxloc/minloc/findloc 5 4 3\ncount/any/all 3 T F\nsum masked 22\npack   5  8  9\ncshift   8  1  9  2  5  3\neoshift   0  0  5  3  8  1\nspread   1  1  2  2\nunpack   7  0  7  0  7  0\nmatmul r8    10.00   14.00   14.00   20.00\nmatmul r4     7.00   10.00   15.00   22.00\nmatmul c8     0.00  -14.00    0.00  -20.00    0.00  -30.00    0.00  -44.00\ndot/norm2   30.000    5.477\nbits 8 8 8 6\nfib 6765\npoly    12.00    3.00\nselect type rect  10.00\ndeep copy   1  2  3 first\nstrings hello world!--- 13 7 4\ninternal 42:2.50 42\nwhere  10  6  0  2  0  4\nclock T\nrandom T\nmerge yes\n answer\n",
+        "passed": true
+      },
+      {
+        "name": "broad",
+        "optimization": "-O2",
+        "f951ExitCode": 0,
+        "f951Seconds": 0.40375923000000147,
+        "watSha256": "9f83d7599a5eb87ac6bc6d3b6dc4641a2f323cfb5456c61120bb485148a495fe",
+        "nativeWatSha256": "31c6f1683047329abb86a63d87a9db4c8eaf5a7f6c7afd24393ebbb7dbae70cf",
+        "identicalToNative": false,
+        "equivalentToNative": true,
+        "exitCode": 0,
+        "stdout": "sorted?   5  3  8  1  9  2\nsum/prod/max/min 28 2160 9 1\nmaxloc/minloc/findloc 5 4 3\ncount/any/all 3 T F\nsum masked 22\npack   5  8  9\ncshift   8  1  9  2  5  3\neoshift   0  0  5  3  8  1\nspread   1  1  2  2\nunpack   7  0  7  0  7  0\nmatmul r8    10.00   14.00   14.00   20.00\nmatmul r4     7.00   10.00   15.00   22.00\nmatmul c8     0.00  -14.00    0.00  -20.00    0.00  -30.00    0.00  -44.00\ndot/norm2   30.000    5.477\nbits 8 8 8 6\nfib 6765\npoly    12.00    3.00\nselect type rect  10.00\ndeep copy   1  2  3 first\nstrings hello world!--- 13 7 4\ninternal 42:2.50 42\nwhere  10  6  0  2  0  4\nclock T\nrandom T\nmerge yes\n answer\n",
+        "nativeStdout": "sorted?   5  3  8  1  9  2\nsum/prod/max/min 28 2160 9 1\nmaxloc/minloc/findloc 5 4 3\ncount/any/all 3 T F\nsum masked 22\npack   5  8  9\ncshift   8  1  9  2  5  3\neoshift   0  0  5  3  8  1\nspread   1  1  2  2\nunpack   7  0  7  0  7  0\nmatmul r8    10.00   14.00   14.00   20.00\nmatmul r4     7.00   10.00   15.00   22.00\nmatmul c8     0.00  -14.00    0.00  -20.00    0.00  -30.00    0.00  -44.00\ndot/norm2   30.000    5.477\nbits 8 8 8 6\nfib 6765\npoly    12.00    3.00\nselect type rect  10.00\ndeep copy   1  2  3 first\nstrings hello world!--- 13 7 4\ninternal 42:2.50 42\nwhere  10  6  0  2  0  4\nclock T\nrandom T\nmerge yes\n answer\n",
+        "passed": true
+      }
+    ]
+  }
+}

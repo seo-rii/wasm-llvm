@@ -1,0 +1,25 @@
+--- a/gcc/fortran/trans-types.cc
++++ b/gcc/fortran/trans-types.cc
+@@ -3553,6 +3553,22 @@ gfc_get_function_type (gfc_symbol * sym, gfc_actual_arglist *actual_args,
+ 	}
+     }
+ 
++  /* gfc_conv_intrinsic_funcall appends three arguments (try_blas,
++     blas_limit and the gemm pointer) to every non-LOGICAL library MATMUL
++     call, and libgfortran defines those functions with all six
++     parameters.  Declare them too: targets that check call signatures
++     exactly, such as WebAssembly, cannot pass undeclared trailing
++     arguments.  */
++  if (sym->attr.proc == PROC_INTRINSIC
++      && sym->ts.type != BT_LOGICAL
++      && startswith (sym->name, PREFIX ("matmul_")))
++    {
++      tree cint = gfc_get_int_type (gfc_c_int_kind);
++      vec_safe_push (typelist, cint);
++      vec_safe_push (typelist, cint);
++      vec_safe_push (typelist, pvoid_type_node);
++    }
++
+   /* Put hidden character length, caf_token, caf_offset at the end.  */
+   vec_safe_reserve (typelist, vec_safe_length (hidden_typelist));
+   vec_safe_splice (typelist, hidden_typelist);

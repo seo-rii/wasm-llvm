@@ -39,6 +39,7 @@ See [the upstream and ABI assessment](../../docs/gcc-wasi-research.md),
 [wide builtin/bitfield qualification](WIDE-INTEGER.md),
 [anonymous bitfield ABI qualification](ANONYMOUS-BITFIELD-ABI.md),
 [current completion results](../../docs/gcc-wasi-completion-20261027.md),
+[experimental GNU Fortran feasibility](../../docs/gcc-wasi-fortran-20261213.md),
 [source pins](sources.lock.json), and [runtime pins](runtime.lock.json).
 The June 2026 GCC announcement approved a development direction; this backend is
 an unmerged author port, not a released upstream GCC target. Keeping its GCC 17
