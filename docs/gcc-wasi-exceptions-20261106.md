@@ -7,6 +7,9 @@ qualification is complete. The final local evidence is
 `out/issue66/final-qualification.json` (SHA-256
 `6055c57668164e2a0b6b3be5e514cbe62f66726d5871b609f83a9b1222ffc3ad`).
 
+References to local output paths in this report identify historical artifacts.
+See the historical [unwind ABI and engine controls](gcc-wasi-qualification-notes-20261106.md#issue-66--unwind-abi-and-clang-reference-controls).
+
 ## Profile
 
 The SDK request opts in with `exceptions: true`. The compiler uses

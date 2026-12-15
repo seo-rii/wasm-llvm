@@ -12,6 +12,9 @@ The original 169-name SIMD128 header is unchanged. Ordinary vector operations
 do not select relaxed operations implicitly. FP16 and BF16 are outside this
 profile. See the [implementation and reproduction contract](../producer/gcc-wasi/RELAXED-SIMD.md).
 
+References to local output paths in this report identify historical artifacts.
+The historical results below summarize the original private qualification run.
+
 ## Bound inputs
 
 | Input | Identity |
