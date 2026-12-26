@@ -26,6 +26,27 @@ The separate [x86-64 GNU/Linux cross compiler](cross/README.md) keeps the compil
 WASI and emits native ELF for download. Its opt-in X86 backend, ELF linker and imported GNU
 sysroot produce a separate bundle with explicit qualification gates.
 
+## Operator stepping compatibility
+
+Run `node --test test/clang-operator-stepping.test.mjs` from the repository root after
+installing the workspace dependencies. The test uses the checked-in Clang and LLD ZIPs
+through Node WASI and only a temporary preopened directory. No native compiler is used.
+
+The opt-in wasm-idle example relies on two existing capabilities of these artifacts.
+
+- A separate cc1 invocation with `-ast-dump=json -ast-dump-filter main -w` returns the
+  syntax tree on stdout. The filter matches substrings. Select the function definition
+  by name and file before using its byte offsets and the inclusive final token length.
+  Never use UTF-8 offsets directly as JavaScript string indices.
+- The second pass compiles the instrumented copy. An explicitly attributed
+  `wasm_idle_step.value(i32, f64)` import forwards values independently of program I/O.
+  The test links and runs an arithmetic fixture, including separate observations of
+  a postfix expression and the resulting stored value.
+
+This is an artifact compatibility gate for C17 and C++17. Source rewriting, replay and
+the browser UI remain consumer responsibilities. It requires no change to the release
+manifest, production toolchain, LLDB or WAMR.
+
 ## Rebuild
 
 The existing LLDB producer workflow also provides an opt-in full Clang build:
