@@ -44,33 +44,36 @@ test('shipped cc1 exposes byte ranges and linked Wasm preserves value probes', a
 	for (const cpp of [false, true]) {
 		await t.test(cpp ? 'C++17' : 'C17', async () => {
 			const source =
-				'// 계산\nint other(void) { return 7; }\n' +
+				'// 계산\nint other(void) { return SEVEN; }\n' +
 				'int measure(int a, int b, int c) { int x = a + b * c; return x++; }\n';
 			const input = '/work/lesson.c';
-			const args = [
+			const common = [
 				'clang',
 				'-cc1',
 				'-triple',
 				'wasm32-wasi',
-				'-emit-obj',
 				'-std=' + (cpp ? 'c++17' : 'c17'),
 				'-x',
-				cpp ? 'c++' : 'c',
-				'-o',
-				'/work/lesson.o',
-				input
+				cpp ? 'c++' : 'c'
 			];
-			await writeFile(path.join(dir, 'lesson.c'), source);
-			const json = await run(clang, dir, [
-				...args,
-				'-ast-dump=json',
-				'-ast-dump-filter',
-				'measure',
-				'-w'
+			const args = [...common, '-emit-obj', '-o', '/work/lesson.o', input];
+			// The browser puts the preamble in a PCH and keeps all lesson bodies in one dump.
+			await writeFile(path.join(dir, 'prefix.h'), '#define SEVEN 7\n');
+			await run(clang, dir, [
+				...common, '-emit-pch', '-o', '/work/prefix.pch', '/work/prefix.h'
 			]);
-			const root = JSON.parse(json);
-			assert.equal(root.kind, 'FunctionDecl');
-			assert.equal(root.name, 'measure');
+			await writeFile(path.join(dir, 'lesson.c'), source);
+			const dump = [...args, '-include-pch', '/work/prefix.pch', '-ast-dump=json', '-w'];
+			const ast = JSON.parse(await run(clang, dir, dump));
+			assert.equal(ast.kind, 'TranslationUnitDecl');
+			const functions = ast.inner.filter((node) => node.kind === 'FunctionDecl');
+			assert.deepEqual(functions.map((node) => node.name), ['other', 'measure']);
+			assert.ok([...walk(functions[0])].some((n) => n.kind === 'IntegerLiteral' && n.value === '7'));
+			const root = functions[1];
+			const filtered = JSON.parse(await run(clang, dir, [...dump, '-ast-dump-filter', 'measure']));
+			assert.equal(filtered.kind, 'FunctionDecl');
+			assert.equal(filtered.name, root.name);
+			assert.deepEqual(filtered.range, root.range);
 			const expressions = [...walk(root)].filter((n) => n.opcode);
 			const src = Buffer.from(source);
 			const ranges = expressions.map(({ opcode, range: { begin, end }, type }) => {
@@ -89,10 +92,13 @@ test('shipped cc1 exposes byte ranges and linked Wasm preserves value probes', a
 				(cpp ? 'extern "C" ' : '') +
 				'void emit(int, double) ' +
 				'__attribute__((import_module("wasm_idle_step"), import_name("value")));\n' +
+				(cpp ? 'extern "C" ' : '') +
+				'unsigned writes(int, unsigned, unsigned) ' +
+				'__attribute__((import_module("wasm_idle_step"), import_name("writes")));\n' +
 				'static int tap(int id, int v) { emit(id, v); return v; }\n' +
 				(cpp ? 'extern "C" ' : '') +
 				'int measure(int a, int b, int c){int x=tap(2,a+tap(1,b*c));' +
-				'int old=tap(3,x++);tap(4,x);return old;}';
+				'int old=tap(3,x++);tap(4,x);writes(20,(unsigned)&x,sizeof x);return old;}';
 			await writeFile(path.join(dir, 'lesson.c'), linked);
 			await run(clang, dir, args);
 			await run(lld, dir, [
@@ -106,14 +112,22 @@ test('shipped cc1 exposes byte ranges and linked Wasm preserves value probes', a
 			const events = [];
 			const mod = await WebAssembly.compile(await readFile(path.join(dir, 'lesson.wasm')));
 			const instance = await WebAssembly.instantiate(mod, {
-				wasm_idle_step: { value: (id, v) => events.push([id, v]) }
+				wasm_idle_step: {
+					value: (id, v) => events.push([id, v]),
+					writes(kind, address, width) {
+						const memory = new DataView(instance.exports.memory.buffer);
+						events.push([kind, width, memory.getInt32(address, true)]);
+						return 0;
+					}
+				}
 			});
 			assert.equal(instance.exports.measure(2, 3, 4), 14);
 			assert.deepEqual(events, [
 				[1, 12],
 				[2, 14],
 				[3, 14],
-				[4, 15]
+				[4, 15],
+				[20, 4, 15]
 			]);
 		});
 	}

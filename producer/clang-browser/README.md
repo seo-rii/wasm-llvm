@@ -32,16 +32,17 @@ Run `node --test test/clang-operator-stepping.test.mjs` from the repository root
 installing the workspace dependencies. The test uses the checked-in Clang and LLD ZIPs
 through Node WASI and only a temporary preopened directory. No native compiler is used.
 
-The opt-in wasm-idle example relies on two existing capabilities of these artifacts.
+The [wasm-idle operator debugger](https://github.com/seo-rii/wasm-idle/pull/884) uses
+two features of these artifacts.
 
-- A separate cc1 invocation with `-ast-dump=json -ast-dump-filter main -w` returns the
-  syntax tree on stdout. The filter matches substrings. Select the function definition
-  by name and file before using its byte offsets and the inclusive final token length.
-  Never use UTF-8 offsets directly as JavaScript string indices.
-- The second pass compiles the instrumented copy. An explicitly attributed
-  `wasm_idle_step.value(i32, f64)` import forwards values independently of program I/O.
-  The test links and runs an arithmetic fixture, including separate observations of
-  a postfix expression and the resulting stored value.
+- Clang can emit a small precompiled header and read it back with `-include-pch`.
+  Calling cc1 with `-ast-dump=json -w` returns the translation unit on stdout.
+  The test checks both lesson functions, a macro from the header and the expression
+  ranges after a UTF-8 comment. Byte ranges end at the final token offset plus
+  its token length. The optional `-ast-dump-filter` is checked separately.
+- Clang and LLD preserve the host imports `wasm_idle_step.value` and
+  `wasm_idle_step.writes`. The test runs a small linked guest and checks the
+  multiplication, addition, postfix result and updated integer in Wasm memory.
 
 This is an artifact compatibility gate for C17 and C++17. Source rewriting, replay and
 the browser UI remain consumer responsibilities. It requires no change to the release
